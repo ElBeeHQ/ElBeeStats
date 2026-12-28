@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 36 440 440" width="1024" height="1024">
+<defs>
+<linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFAF0"/><stop offset="1" stop-color="#F1E3C8"/></linearGradient>
+<linearGradient id="screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD670"/><stop offset=".6" stop-color="#FFB020"/><stop offset="1" stop-color="#F09400"/></linearGradient>
+<linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#363C56"/><stop offset="1" stop-color="#1D2133"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="base" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000" flood-opacity=".18"/></filter>
+<filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>
+<filter id="shD" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="9" stdDeviation="7" flood-color="#5A3A10" flood-opacity=".3"/></filter>
+</defs>
+<polygon points="256,86 408.4,174 408.4,350 256,438 103.6,350 103.6,174" fill="url(#ink)" stroke="url(#ink)" stroke-width="44" stroke-linejoin="round" filter="url(#shD)"/>
+<polygon points="256,134 366.9,198 366.9,326 256,390 145.1,326 145.1,198" fill="#FFB020" stroke="#FFB020" stroke-width="20" stroke-linejoin="round" opacity=".5" filter="url(#glow)"/>
+<polygon points="256,134 366.9,198 366.9,326 256,390 145.1,326 145.1,198" fill="url(#screen)" stroke="url(#screen)" stroke-width="20" stroke-linejoin="round"/>
+<polygon points="256,134 366.9,198 366.9,226 145.1,226 145.1,198" fill="url(#sheen)" stroke="url(#sheen)" stroke-width="20" stroke-linejoin="round"/>
+<g fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+<path d="M184 306L228 268L266 290L322 228"/>
+<path d="M290 228H322V260"/>
+</g>
+</svg>

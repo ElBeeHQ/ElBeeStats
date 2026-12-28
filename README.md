@@ -17,7 +17,7 @@
   <a href="https://elbeehq.com/stats/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FElBeeHQ%2FElBeeStats%2Fmain%2Fassets%2Fbadges%2Fminimum.json" alt="macOS 14 or later"></a>
   <a href="https://elbeehq.com/stats/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FElBeeHQ%2FElBeeStats%2Fmain%2Fassets%2Fbadges%2Fruns-on.json" alt="Runs on Apple silicon or Intel"></a>
   <a href="https://github.com/ElBeeHQ/ElBeeStats/releases"><img src="https://img.shields.io/github/downloads/ElBeeHQ/ElBeeStats/total?label=downloads&color=FFB020" alt="Total downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-free%20for%20personal%20use-FFB020" alt="Licence: free for personal use"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPLv3-FFB020" alt="Licence: GPLv3"></a>
   <a href="https://elbeehq.com/privacy"><img src="https://img.shields.io/badge/privacy-no%20tracking-FFB020" alt="Privacy: no tracking"></a>
 </p>
 
@@ -61,6 +61,13 @@ accounts.
 Needs macOS 14 or later on Apple silicon or Intel. A GitHub token is optional: it raises GitHub's limit from 60 to
 5,000 requests an hour, adds your private repositories, and shows clone and view traffic for repositories you own.
 
+## Open source
+
+ElBee Stats is free software under the [GNU GPL v3](LICENSE). You can use, study, share and change it. If you distribute
+a changed version, share its source under the same licence and keep the credit to ElBeeHQ. The ElBee names, logos and
+icons aren't included. [NOTICE.md](NOTICE.md) has the details, and [DEVELOPMENT.md](DEVELOPMENT.md) explains how to
+build it and contribute.
+
 ## Links
 
 [What's New](CHANGELOG.md) · [Help](https://elbeehq.com/support) · [Report a problem](https://github.com/ElBeeHQ/ElBeeStats/issues) ·
@@ -70,5 +77,5 @@ Needs macOS 14 or later on Apple silicon or Intel. A GitHub token is optional: i
 Inc. Mac and macOS are trademarks of Apple Inc. The screenshot shows made-up repositories. Other names belong to their
 owners and are used only to describe compatibility.</sub>
 
-<sub>© 2026 ElBeeHQ. Free for personal, non-commercial use; see [LICENSE](LICENSE). ElBee Stats includes Sparkle
+<sub>© 2026 ElBeeHQ. Licensed under the GNU GPL v3; see [NOTICE.md](NOTICE.md). ElBee Stats includes Sparkle
 (MIT) for its updates.</sub>

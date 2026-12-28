@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.5.0: Open source, and quieter at login
+
+*28 December 2026*
+
+ElBee Stats is now open source, and it starts in the menu bar without its window when it opens at login.
+
+### Added
+
+- **ElBee Stats is open source.** From this version it's free software under the GNU GPL v3: you can read the code, change it and share it. It was free for personal use only before. The source is on [GitHub](https://github.com/ElBeeHQ/ElBeeStats) with each release, and the About window links to it. The ElBee names, logos and icons aren't part of the licence.
+
+### Changed
+
+- **Opens quietly at login.** With **Open at login** on, ElBee Stats now starts in the menu bar without opening its window. Choose **Open ElBee Stats** from the menu bar icon to see it. If you've turned off **Show in menu bar**, the window still opens.
+
+### For contributors
+
+- The source is published with each release under the GNU GPL v3. `NOTICE.md` has the credit to keep and what the licence leaves out; `DEVELOPMENT.md` explains how to build and contribute.
+- `LoginLaunch` recognises a launch at login and closes the main window. The menu bar icon now supplies the way to open it, so notifications work even if it has never been shown.
+
 ## v1.4.1: Works out of the box, and easier to read
 
 *25 November 2026*

@@ -1,0 +1,9 @@
+build/
+xcuserdata/
+.DS_Store
+
+# Your own Apple developer team (see Signing.xcconfig)
+Signing.local.xcconfig
+
+# Words that must never be published (see Scripts/export-source.sh)
+Scripts/private-words.local.txt

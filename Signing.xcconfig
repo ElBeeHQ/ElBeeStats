@@ -1,0 +1,5 @@
+// Signing for local Debug builds. Your Apple developer team stays out of the repository: create
+// Signing.local.xcconfig beside this file (git ignores it) containing
+//   DEVELOPMENT_TEAM = ABCDE12345
+// Releases and CI are signed ad hoc and need no team.
+#include? "Signing.local.xcconfig"
