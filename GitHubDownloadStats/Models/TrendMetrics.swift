@@ -24,11 +24,11 @@ struct TrendSummary {
             let days = now.timeIntervalSince(window.since) / 86_400
             ratePerDay = Double(max(window.value, 0)) / days
             rateBasis = window.isPartial
-                ? "since tracking began \(window.since.formatted(.relative(presentation: .named)))"
-                : "over the last 7 days"
+                ? "going by the downloads since \(Takeaway.day(window.since))"
+                : "going by the last 7 days"
         } else {
             ratePerDay = metrics.averagePerDay
-            rateBasis = "lifetime average (not enough history yet for a recent pace)"
+            rateBasis = "the average since the first release, until there’s enough history for a recent pace"
         }
         projected30Days = Int((ratePerDay * 30).rounded())
 
@@ -40,8 +40,12 @@ struct TrendSummary {
             milestoneETA = nil
         }
 
-        let series = RepositoryMetrics.dailyDeltaSeries(repository)
-        daily = series.enumerated().map { index, point in
+        daily = Self.withAverage(RepositoryMetrics.dailyDeltaSeries(repository))
+    }
+
+    /// Each day with the average of the week that ends on it.
+    static func withAverage(_ series: [RepositoryMetrics.HistoryPoint]) -> [DailyPoint] {
+        series.enumerated().map { index, point in
             let windowStart = point.date.addingTimeInterval(-6 * 86_400)
             let window = series[...index].filter { $0.date >= windowStart }
             let average = Double(window.reduce(0) { $0 + $1.value }) / Double(max(window.count, 1))
@@ -138,6 +142,7 @@ struct ReleaseRhythm {
 struct WeekdayActivity: Identifiable {
     let weekday: Int
     let symbol: String
+    let name: String
     let average: Double
     let samples: Int
     var id: Int { weekday }
@@ -164,7 +169,7 @@ struct WeekdayActivity: Identifiable {
         return (0..<7).map { offset in
             let weekday = (calendar.firstWeekday - 1 + offset) % 7 + 1
             let entry = sums[weekday]
-            return WeekdayActivity(weekday: weekday, symbol: symbols[weekday - 1],
+            return WeekdayActivity(weekday: weekday, symbol: symbols[weekday - 1], name: calendar.weekdaySymbols[weekday - 1],
                                    average: entry.map { Double($0.total) / Double($0.count) } ?? 0,
                                    samples: entry?.count ?? 0)
         }

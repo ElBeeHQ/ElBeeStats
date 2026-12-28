@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import ElBee_Stats
 
-/// Renders the main Overview cards in Light and Dark and attaches them to the test results,
+/// Renders the main sections in Light and Dark and attaches them to the test results,
 /// so brand colours can be checked without opening the app.
 @Suite("Brand previews")
 @MainActor
@@ -14,22 +14,17 @@ struct BrandPreviewTests {
         let metrics = RepositoryMetrics(repository: f.repo, now: f.now)
         let content = VStack(alignment: .leading, spacing: 16) {
             BrandLockup(size: 20)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 14)], spacing: 14) {
-                KPICard(title: "Total Asset Downloads", value: metrics.totalDownloads.formatted(),
-                        systemImage: "arrow.down.circle.fill", tint: .brandAccentText, footnote: "Real downloads")
-                KPICard(title: "Latest Release Downloads", value: metrics.latestReleaseDownloads.formatted(),
-                        systemImage: "tag.fill", tint: .brandAccentText, footnote: "v1.0")
-                KPICard(title: "Update Checks", value: metrics.updateCheckTotal.formatted(),
-                        systemImage: "arrow.triangle.2.circlepath.circle.fill", tint: .brandAccentText, footnote: "Feed files")
-            }
-            ChartCard(title: "Downloads per Release", subtitle: "Stacked by asset type", systemImage: "chart.bar.fill") {
-                ReleaseDownloadsChart(repository: f.repo)
-            }
+            FigureRow(figures: [
+                .init(title: "All downloads", value: metrics.totalDownloads.formatted(), note: "Since the first release"),
+                .init(title: "New since last refresh", value: "+50", note: "2 days ago", isRise: true),
+                .init(title: "Newest release", value: metrics.latestReleaseDownloads.formatted(), note: "Downloads of v1.0"),
+            ])
+            ReleaseDownloadsCard(repository: f.repo, metrics: metrics)
             HStack(alignment: .top, spacing: 14) {
                 PlatformBreakdownCard(repository: f.repo, metrics: metrics)
-                AdoptionCard(metrics: metrics)
+                AdoptionCard(stats: RangeStats(repository: f.repo, range: .week, now: f.now))
             }
-            ChartCard(title: "Download History", subtitle: "Snapshots", systemImage: "chart.xyaxis.line") {
+            ChartCard(title: "Downloads", systemImage: "arrow.down.circle") {
                 HistoryChart(repository: f.repo)
             }
             HStack {
@@ -45,21 +40,7 @@ struct BrandPreviewTests {
         .background(Color(nsColor: .textBackgroundColor))
         .environment(\.colorScheme, dark ? .dark : .light)
 
-        // Draw in a real (off-screen) window so the app's accent colour and native controls render as in the app.
-        let host = NSHostingView(rootView: content)
-        host.frame.size = host.fittingSize
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        host.display()
-        var png: Data?
-        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-            host.cacheDisplay(in: host.bounds, to: rep)
-            png = rep.representation(using: .png, properties: [:])
-        }
-        let data = try #require(png)
-        Attachment.record(data, named: dark ? "overview-dark.png" : "overview-light.png")
+        try Self.record(content, dark: dark, name: "overview")
     }
 
     /// The 1.2.0 cards: new installs vs updates, and a note on the download history.
@@ -94,7 +75,7 @@ struct BrandPreviewTests {
 
         let content = VStack(alignment: .leading, spacing: 16) {
             InstallSplitCard(split: split)
-            ChartCard(title: "Download History", subtitle: "Snapshots", systemImage: "chart.xyaxis.line") {
+            ChartCard(title: "Downloads", systemImage: "arrow.down.circle") {
                 HistoryChart(repository: f.repo)
             }
         }
@@ -148,7 +129,7 @@ struct BrandPreviewTests {
         #expect(curves.map(\.tagName) == ["v1.1", "v1.2", "v1.0", "v1.3"])
 
         let content = VStack(alignment: .leading, spacing: 16) {
-            StarHistoryCard(repository: f.repo)
+            CommunityCard(repository: f.repo, range: .all)
             LaunchComparisonCard(repository: f.repo)
         }
         .padding(20)
@@ -199,6 +180,7 @@ struct BrandPreviewTests {
         #expect(width >= 110)
     }
 
+    /// Draws in a real (off-screen) window, so the app's accent colour and native controls render as in the app.
     static func record(_ content: some View, dark: Bool, name: String) throws {
         let host = NSHostingView(rootView: content)
         host.frame.size = host.fittingSize

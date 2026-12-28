@@ -16,7 +16,7 @@ struct RefreshChangeBanner: View {
             HStack(spacing: 10) {
                 Image(systemName: change.hasChanges ? "arrow.up.circle.fill" : "checkmark.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(change.hasChanges ? .green : .secondary)
+                    .foregroundStyle(change.hasChanges ? Color.statusRise : .secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Since the last refresh of \(change.scope)")
                         .font(.caption).foregroundStyle(.secondary)
@@ -60,7 +60,7 @@ struct RefreshDeltaLabel: View {
     @Environment(\.backgroundProminence) private var prominence
 
     private var style: AnyShapeStyle {
-        guard prominence == .increased else { return AnyShapeStyle(.green) }
+        guard prominence == .increased else { return AnyShapeStyle(Color.statusRise) }
         // Dark on ElBee's amber, white on a dark accent the person chose.
         return Color.accentWantsDarkText ? AnyShapeStyle(Color.brandOnAccent) : AnyShapeStyle(.white)
     }

@@ -1,23 +1,23 @@
 import SwiftUI
 
-/// In the Overview, after the headline figures: a "Downloads by Source" card when the repository has linked sources,
+/// In Downloads: how many people got it from GitHub and from Homebrew, when the repository has linked sources,
 /// otherwise a small button to link one.
 struct SourcesSection: View {
     let repository: TrackedRepository
+    let range: StatsRange
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if repository.linkedSources.isEmpty {
             HStack {
                 Button { model.showLinkSourceSheet(for: repository) } label: {
-                    Label("Link a Homebrew cask or formula…", systemImage: "link")
+                    Label("Add Homebrew Installs…", systemImage: "link")
                 }
-                .controlSize(.small)
-                .help("Show Homebrew installs beside GitHub downloads.")
+                Text("If people can also install this with Homebrew, see both together.").font(.callout).foregroundStyle(.secondary)
                 Spacer()
             }
         } else {
-            SourcesCard(repository: repository)
+            SourcesCard(repository: repository, range: range)
         }
     }
 }
@@ -25,22 +25,24 @@ struct SourcesSection: View {
 struct SourcesCard: View {
     let repository: TrackedRepository
     @Environment(AppModel.self) private var model
-    @State private var window: SourceWindow = .days30
+    let range: StatsRange
+    /// Homebrew counts only 30, 90 and 365 days.
+    private var window: SourceWindow {
+        switch range {
+        case .week, .month: .days30
+        case .quarter: .days90
+        case .year, .all: .days365
+        }
+    }
 
     private var comparison: SourceComparison { SourceComparison.make(window: window, repository: repository) }
 
     var body: some View {
         let comparison = comparison
-        ChartCard(title: "Downloads by Source", subtitle: "GitHub downloads and Homebrew installs over the same days",
-                  systemImage: "square.stack.3d.up") {
+        ChartCard(title: "GitHub and Homebrew together", systemImage: "square.stack.3d.up",
+                  takeaway: comparison.everyWay.map { Takeaway("People got it \(comparison.githubIsPartial ? "at least " : "")\($0.formatted()) times in the last \(window.days) days.", everyWayDetail(comparison)) },
+                  explanation: range.days == window.days ? nil : "Homebrew counts only the last 30, 90 or 365 days, so this covers \(window.days) days.") {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    BrandSegmentedPicker("Period", selection: $window, options: SourceWindow.allCases) { Text("\($0.days) days") }
-                        .frame(maxWidth: 300)
-                    Spacer()
-                    menu
-                }
-
                 VStack(alignment: .leading, spacing: 12) {
                     githubRow(comparison)
                     ForEach(repository.linkedSources.sorted { $0.addedAt < $1.addedAt }) { linked in
@@ -48,12 +50,7 @@ struct SourcesCard: View {
                     }
                 }
 
-                Divider()
-                everyWayRow(comparison)
-
-                Text("Homebrew shows installs for the last \(window.days) days only, and ElBee Stats doesn’t keep older ones. GitHub’s figure comes from the snapshots taken at each refresh.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                menu
             }
         }
     }
@@ -66,10 +63,8 @@ struct SourcesCard: View {
                 Button(role: .destructive) { model.unlinkSource(linked) } label: { Text("Unlink \(linked.displayTitle)") }
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Text("Change…")
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
         .help("Link another source, or unlink one")
     }
@@ -79,7 +74,7 @@ struct SourcesCard: View {
             if comparison.githubDownloads == nil {
                 note("Needs at least two refreshes before ElBee Stats can say how many downloads there were.")
             } else if comparison.githubIsPartial, let since = comparison.githubSince {
-                note("Only since \(since.formatted(date: .abbreviated, time: .omitted)), when ElBee Stats started taking snapshots, so it covers less than \(window.days) days.")
+                note("Only since \(since.formatted(date: .abbreviated, time: .omitted)), when ElBee Stats started saving history, so it covers less than \(window.days) days.")
             }
         }
     }
@@ -87,7 +82,7 @@ struct SourcesCard: View {
     private func sourceRow(_ linked: LinkedSource, figure: SourceComparison.Figure?) -> some View {
         row(title: linked.displayTitle, systemImage: "shippingbox.fill", value: figure?.installs.map { $0.formatted() } ?? "—") {
             if let error = linked.lastError {
-                Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Color.statusWarning)
             }
             if linked.isIncludedInGitHub {
                 note("Already counted in GitHub downloads: the cask downloads the release file")
@@ -100,24 +95,11 @@ struct SourcesCard: View {
         }
     }
 
-    private func everyWayRow(_ comparison: SourceComparison) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Every way people get it").font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(comparison.everyWay.map { $0.formatted() } ?? "—")
-                    .font(.title3.weight(.semibold).monospacedDigit())
-            }
-            if let github = comparison.githubDownloads {
-                let added = comparison.addedInstalls
-                Text(added > 0
-                     ? "\(github.formatted()) from GitHub + \(added.formatted()) from Homebrew"
-                     : "\(github.formatted()) from GitHub. Homebrew adds nothing on top, as its installs are already in GitHub’s count.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .combine)
+    private func everyWayDetail(_ comparison: SourceComparison) -> String? {
+        guard let github = comparison.githubDownloads else { return nil }
+        let added = comparison.addedInstalls
+        return added > 0 ? "\(github.formatted()) from GitHub and \(added.formatted()) from Homebrew."
+            : "Homebrew’s installs are already in GitHub’s count, so they aren’t added twice."
     }
 
     private func row<Notes: View>(title: String, systemImage: String, value: String,
@@ -135,7 +117,7 @@ struct SourcesCard: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -181,7 +163,7 @@ struct LinkSourceSheet: View {
 
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color.statusFailure).font(.callout).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Linking to \(repository.fullName). A cask is an app you install with brew install --cask; a formula is a command line tool.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

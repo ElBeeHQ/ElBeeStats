@@ -326,7 +326,7 @@ final class Snapshot {
     var openIssues: Int?
 
     /// Where the snapshot came from: nil for the app's own refreshes, `importedSource` for the history Action's
-    /// daily files (Settings › History). Imported snapshots never replace the app's own.
+    /// daily files (Settings › Data). Imported snapshots never replace the app's own.
     var source: String?
 
     var repository: TrackedRepository?

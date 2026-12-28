@@ -1,6 +1,6 @@
 import Foundation
 
-/// The files Settings › History copies for the history Action. `workflow` must stay identical to
+/// The files Settings › Data copies for the history Action. `workflow` must stay identical to
 /// `Distribution/history-action/elbee-stats-snapshot.yml` (a test checks).
 nonisolated enum HistoryActionFiles {
     static let workflow = #"""

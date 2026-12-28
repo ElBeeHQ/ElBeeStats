@@ -3,10 +3,15 @@ import Observation
 import SwiftData
 
 enum DetailTab: String, CaseIterable, Identifiable {
+    /// What happened lately, in one page.
     case overview = "Overview"
-    case assets = "Assets"
+    /// Everything about how often files are downloaded.
+    case downloads = "Downloads"
+    /// Release notes, files and how each release did.
+    case releases = "Releases"
+    /// Stars, forks, watchers and visitors.
+    case audience = "Audience"
     var id: String { rawValue }
-    var systemImage: String { self == .overview ? "chart.bar.xaxis" : "tablecells" }
 }
 
 /// App-wide view model: owns the API client, selection state, and the refresh pipeline
@@ -26,7 +31,16 @@ final class AppModel {
     var refreshingIDs: Set<PersistentIdentifier> = []
     var syncingAccountIDs: Set<PersistentIdentifier> = []
     var loadingStarHistoryIDs: Set<PersistentIdentifier> = []
-    var alertMessage: String?
+    /// Why each repository's star history couldn't be loaded, shown in its chart's place.
+    var starHistoryErrors: [PersistentIdentifier: String] = [:]
+    /// Something the person asked for that couldn't be done and has no place of its own on a page.
+    var alert: AppAlert?
+    /// Repositories and accounts removed since launch, so each can be brought back (see `AppModel+Removal`).
+    @ObservationIgnored var pendingRemovals: [Removal] = []
+    /// The last one, while its Undo banner shows.
+    var lastRemoval: Removal?
+    /// Set to move the keyboard to the sidebar's filter (⌘F).
+    var isFilteringSidebar = false
     /// Shown when a bulk refresh stops early to avoid exhausting the API quota.
     var quotaPausedUntil: Date?
     /// What the most recent refresh the person started changed (see `AppModel+RefreshChange`).
@@ -122,9 +136,9 @@ final class AppModel {
             }
             if client.isAuthenticated {
                 let user = try await client.authenticatedUser()
-                return ("Authenticated as \(user.login) — \(core.remaining.formatted()) of \(core.limit.formatted()) requests remaining.", false)
+                return ("Connected as \(user.login), with \(core.remaining.formatted()) of \(core.limit.formatted()) requests remaining.", false)
             }
-            return ("Unauthenticated — \(core.remaining.formatted()) of \(core.limit.formatted()) requests remaining.", false)
+            return ("Using public access, with \(core.remaining.formatted()) of \(core.limit.formatted()) requests remaining.", false)
         } catch {
             return (error.localizedDescription, true)
         }
@@ -168,16 +182,6 @@ final class AppModel {
         return repo
     }
 
-    func remove(_ repo: TrackedRepository) {
-        if selectedRepositoryID == repo.persistentModelID { selectedRepositoryID = nil }
-        // Remember the removal so the next account check doesn't bring it back.
-        if let account = repo.account, !account.excludedRepoNames.contains(where: { $0.caseInsensitiveCompare(repo.name) == .orderedSame }) {
-            account.excludedRepoNames.append(repo.name)
-        }
-        context.delete(repo)
-        try? context.save()
-    }
-
     var selectedAccount: TrackedAccount? {
         guard let id = selectedRepositoryID, id.entityName == String(describing: TrackedAccount.self) else { return nil }
         return context.registeredModel(for: id)
@@ -195,7 +199,7 @@ final class AppModel {
         for repo in account.repositories where !result.refreshedIDs.contains(repo.persistentModelID) {
             let overview = result.overviews[repo.fullName.lowercased()]
             guard hasQuota(for: requestsPerRefresh(hasOverview: overview != nil)) else { break }
-            await refresh(repo, overview: overview, reportErrors: false)
+            await refresh(repo, overview: overview, isRequested: false)
         }
     }
 
@@ -215,7 +219,7 @@ final class AppModel {
         for repo in repos where !alreadyRefreshed.contains(repo.persistentModelID) {
             let overview = overviews[repo.fullName.lowercased()]
             guard hasQuota(for: requestsPerRefresh(hasOverview: overview != nil)) else { break }
-            await refresh(repo, overview: overview, reportErrors: false)
+            await refresh(repo, overview: overview, isRequested: false)
         }
     }
 
@@ -248,6 +252,10 @@ final class AppModel {
         account.avatarURL = info.avatarUrl
         account.htmlURL = info.htmlUrl
         account.includeForks = includeForks
+        let defaults = UserDefaults.standard
+        account.includeArchived = defaults.object(forKey: SettingsKeys.newAccountArchived) as? Bool ?? account.includeArchived
+        // Accounts added before 2.0 keep hiding these; the sidebar's filter shows them.
+        account.showReposWithoutReleases = defaults.object(forKey: SettingsKeys.newAccountWithoutReleases) as? Bool ?? true
         context.insert(account)
         try context.save()
         Task { await syncAccount(account, markNew: false) }
@@ -309,7 +317,7 @@ final class AppModel {
             // Newest-pushed first, so the most active repositories fill in first.
             for (repo, info) in added.sorted(by: { ($0.1.pushedAt ?? .distantPast) > ($1.1.pushedAt ?? .distantPast) }) {
                 guard hasQuota(for: requestsPerRefresh(hasOverview: true)) else { break }
-                await refresh(repo, overview: info, reportErrors: false)
+                await refresh(repo, overview: info, isRequested: false)
                 result.refreshedIDs.insert(repo.persistentModelID)
             }
         } catch {
@@ -350,20 +358,10 @@ final class AppModel {
         for account in fetchAccounts() { await syncAccount(account, markNew: true) }
     }
 
-    /// Stops following an account; optionally deletes its repositories and their history.
-    func removeAccount(_ account: TrackedAccount, keepRepositories: Bool) {
-        if !keepRepositories {
-            for repo in account.repositories {
-                if selectedRepositoryID == repo.persistentModelID { selectedRepositoryID = nil }
-                context.delete(repo)
-            }
-        }
-        context.delete(account)
-        try? context.save()
-    }
-
-    /// Fetches overview, all releases (paginated), and traffic; then records a snapshot.
-    func refresh(_ repo: TrackedRepository, overview: GHRepository? = nil, reportErrors: Bool = true) async {
+    /// Fetches overview, all releases (paginated), and traffic; then records a snapshot. A failure goes into the
+    /// repository's `lastError`, which its page and sidebar row show. `isRequested` is true when the person asked for
+    /// this one repository, so traffic GitHub refused earlier is asked for again.
+    func refresh(_ repo: TrackedRepository, overview: GHRepository? = nil, isRequested: Bool = true) async {
         let id = repo.persistentModelID
         guard !refreshingIDs.contains(id) else { return }
         refreshingIDs.insert(id)
@@ -380,7 +378,7 @@ final class AppModel {
             apply(info, to: repo)
             let newReleaseTags = apply(releases, to: repo)
             recordSnapshot(for: repo, notify: !isFirstRefresh)
-            await refreshTraffic(for: repo, retryRefused: reportErrors)
+            await refreshTraffic(for: repo, retryRefused: isRequested)
             await refreshLinkedSources(for: repo)
 
             repo.lastRefreshedAt = .now
@@ -402,7 +400,6 @@ final class AppModel {
                 notifyFailureIfNeeded(repo, error: explained)
             }
             try? context.save()
-            if reportErrors { alertMessage = "Couldn’t refresh \(repo.fullName).\n\n\(explained.localizedDescription)" }
         }
         notifyTokenRejectedIfNeeded()
     }
@@ -547,9 +544,11 @@ final class AppModel {
         loadingStarHistoryIDs.insert(id)
         defer { loadingStarHistoryIDs.remove(id) }
 
+        starHistoryErrors[id] = nil
+
         let pagesWanted = StarHistory.pagesToFetch(stars: repo.stargazersCount)
         guard hasQuota(for: pagesWanted.count) else {
-            alertMessage = "Loading the star history of \(repo.fullName) needs \(pagesWanted.count) requests, more than the API quota has left. Try again after it resets\(rateLimit.reset.map { " at \($0.formatted(date: .omitted, time: .shortened))" } ?? "")."
+            starHistoryErrors[id] = "This needs \(pagesWanted.count) requests to GitHub, more than you have left this hour. Try again after the limit resets\(rateLimit.reset.map { " at \($0.formatted(date: .omitted, time: .shortened))" } ?? "")."
             return
         }
         do {
@@ -564,7 +563,7 @@ final class AppModel {
             try context.save()
         } catch {
             let explained = GitHubAPIError.explaining(error, repository: repo.fullName, isPublic: repo.visibility == "public")
-            alertMessage = "Couldn’t load the star history of \(repo.fullName).\n\n\(explained.localizedDescription)"
+            starHistoryErrors[id] = "The star history couldn’t be loaded. \(explained.localizedDescription)"
         }
     }
 

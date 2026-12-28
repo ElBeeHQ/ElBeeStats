@@ -24,10 +24,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
         var detail: String {
             switch self {
-            case .weeklySummary: return "Monday mornings: downloads in the last 7 days against the week before, and your top repositories."
+            case .weeklySummary: return "On Mondays: downloads in the last 7 days against the week before, and your most downloaded repositories."
             case .milestone: return "When a repository passes 100, 250, 500, 1,000… downloads."
             case .newRelease: return "When a tracked repository publishes a release."
-            case .newRepository: return "When a followed user or organization creates a repository."
+            case .newRepository: return "When a person or organisation you follow creates a repository."
             case .spike: return "When a day’s downloads reach at least 3× the usual pace."
             case .failure: return "When a repository fails to refresh 3 times in a row, or the token is rejected."
             }

@@ -42,6 +42,9 @@ jobs:
       - name: Check that it starts without its window at login
         run: swift Scripts/test-login-launch.swift "build/DerivedData/Build/Products/Debug/ElBee Stats.app"
 
+      - name: Check that its menus show when it's opened from the menu bar icon
+        run: swift Scripts/test-menu-bar.swift "build/DerivedData/Build/Products/Debug/ElBee Stats.app"
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

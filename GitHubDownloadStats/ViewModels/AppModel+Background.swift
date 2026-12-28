@@ -99,8 +99,7 @@ extension AppModel {
     }
 
     func showMainWindow() {
-        openMainWindow?()
-        NSApp.activate()
+        DockIcon.open { openMainWindow?() }
     }
 
     // MARK: Notification triggers

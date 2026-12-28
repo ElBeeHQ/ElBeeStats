@@ -75,14 +75,14 @@ struct AssetsExplorerView: View {
             Divider()
             footer(rows)
         }
-        .searchable(text: $searchText, placement: .toolbar, prompt: "Search assets, tags, types")
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Search files and releases")
         .inspector(isPresented: $showInspector) {
             Group {
                 if let id = selection, let asset = assets.first(where: { $0.assetID == id }) {
                     AssetInspectorView(asset: asset, metrics: metrics)
                 } else {
-                    ContentUnavailableView("No Asset Selected", systemImage: "doc.questionmark",
-                                           description: Text("Select an asset to view its metadata and release notes."))
+                    ContentUnavailableView("Choose a File", systemImage: "doc.questionmark",
+                                           description: Text("Pick a file in the list to see its details."))
                 }
             }
             .inspectorColumnWidth(min: 300, ideal: 360, max: 560)
@@ -136,7 +136,7 @@ struct AssetsExplorerView: View {
                 Section("File Extension") {
                     ForEach(extensions, id: \.self) { Text(".\($0)").tag($0) }
                 }
-                Section("MIME Type") {
+                Section("Technical Type") {
                     ForEach(mimeTypes, id: \.self) { Text($0).tag($0) }
                 }
             }
@@ -149,8 +149,8 @@ struct AssetsExplorerView: View {
             }
             .frame(maxWidth: 220)
 
-            Picker("Platform", selection: $platformFilter) {
-                Text("All Platforms").tag(Self.all)
+            Picker("System", selection: $platformFilter) {
+                Text("All Systems").tag(Self.all)
                 Divider()
                 ForEach(Platform.allCases.filter { p in allRows.contains { $0.platform == p } }) {
                     Label($0.rawValue, systemImage: $0.systemImage).tag($0.rawValue)
@@ -211,21 +211,21 @@ struct AssetsExplorerView: View {
             }
             .width(min: 70, ideal: 90)
 
-            TableColumn("Delta", value: \.deltaSort) { row in
+            TableColumn("New", value: \.deltaSort) { row in
                 Group {
                     if let d = row.delta {
-                        Text(d.signedFormatted).foregroundStyle(d > 0 ? Color.green : Color.secondary)
+                        Text(d.signedFormatted).foregroundStyle(d > 0 ? Color.statusRise : Color.secondary)
                     } else {
                         Text("—").foregroundStyle(.tertiary)
                     }
                 }
                 .monospacedDigit()
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .help("Change since previous refresh")
+                .help("Downloads since the refresh before")
             }
             .width(min: 50, ideal: 64)
 
-            TableColumn("Downloads/Day", value: \.perDay) { row in
+            TableColumn("A Day", value: \.perDay) { row in
                 Text(row.perDay.perDayFormatted).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 70, ideal: 96)
@@ -235,7 +235,7 @@ struct AssetsExplorerView: View {
             }
             .width(min: 60, ideal: 80)
 
-            TableColumn("Bandwidth", value: \.bandwidth) { row in
+            TableColumn("Data", value: \.bandwidth) { row in
                 Text(row.bandwidth.byteFormatted).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 70, ideal: 90)
@@ -250,7 +250,7 @@ struct AssetsExplorerView: View {
             }
             .width(min: 80, ideal: 100)
 
-            TableColumn("Content Type", value: \.contentType) { row in
+            TableColumn("Technical Type", value: \.contentType) { row in
                 Text(row.contentType).foregroundStyle(.secondary).lineLimit(1).help(row.contentType)
             }
             .width(min: 90, ideal: 150)
@@ -263,7 +263,7 @@ struct AssetsExplorerView: View {
         }
         .contextMenu(forSelectionType: AssetRow.ID.self) { ids in
             if let id = ids.first, let asset = repository.allAssets.first(where: { $0.assetID == id }) {
-                Button("Copy Download URL") { Clipboard.copy(asset.browserDownloadURL) }
+                Button("Copy Download Link") { Clipboard.copy(asset.browserDownloadURL) }
                 if let sha = asset.sha256 { Button("Copy SHA-256") { Clipboard.copy(sha) } }
                 Button("Copy File Name") { Clipboard.copy(asset.name) }
             }
@@ -282,9 +282,9 @@ struct AssetsExplorerView: View {
         let uncounted = rows.reduce(0) { $0 + ($1.isCounted ? 0 : $1.downloads) }
         let bandwidth = rows.reduce(Int64(0)) { $0 + $1.bandwidth }
         return HStack {
-            Text("\(rows.count.formatted()) of \(repository.allAssets.count.formatted()) assets")
+            Text("\(rows.count.formatted()) of \(repository.allAssets.count.formatted()) files")
             Spacer()
-            Text("\(downloads.formatted()) downloads\(uncounted > 0 ? " (+\(uncounted.formatted()) update/checksum)" : "") · \(bandwidth.byteFormatted) served")
+            Text("\(downloads.formatted()) downloads\(uncounted > 0 ? " (and \(uncounted.formatted()) by software, not counted)" : "") · \(bandwidth.byteFormatted) downloaded")
                 .monospacedDigit()
         }
         .font(.caption)

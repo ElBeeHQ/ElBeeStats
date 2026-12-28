@@ -7,8 +7,8 @@ This GitHub Action fills them. Once a day it saves your repositories' release do
 ## Set it up (about 5 minutes)
 
 1. **Create a repository** on GitHub to hold the snapshots, for example `your-name/elbee-stats-history`. Private is fine. Tick **Add a README file** so it isn't empty.
-2. **Add the workflow.** In ElBee Stats, open **Settings › History** and choose **Copy Workflow**. In the new repository, choose **Add file › Create new file**, name it `.github/workflows/elbee-stats-snapshot.yml`, paste, and commit.
-3. **Add the list of repositories.** In **Settings › History**, choose **Copy Repository List**. Create `elbee-stats.json` at the top of the new repository, paste, and commit. To change the list later, edit this file.
+2. **Add the workflow.** In ElBee Stats, open **Settings › Data** and choose **How to set this up › Copy What Goes In It**. In the new repository, choose **Add file › Create new file**, name it `.github/workflows/elbee-stats-snapshot.yml`, paste, and commit.
+3. **Add the list of repositories.** In **Settings › Data**, choose **Copy the List**. Create `elbee-stats.json` at the top of the new repository, paste, and commit. To change the list later, edit this file.
 4. **Optional: a token, for traffic and private repositories.** Public repositories' downloads and stars need nothing more. For traffic (views and clones) or private repositories:
    1. On GitHub, open **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
    2. Name it `ElBee Stats history`. Set an expiry date (GitHub allows up to a year; you'll need a new one then).
@@ -17,7 +17,7 @@ This GitHub Action fills them. Once a day it saves your repositories' release do
    5. Generate it and copy it.
    6. In the history repository, open **Settings › Secrets and variables › Actions › New repository secret**. Name: `ELBEE_STATS_TOKEN`. Paste the token and save.
 5. **Run it once now.** In the history repository, open **Actions**, choose **ElBee Stats snapshot**, then **Run workflow**. After a minute there's a file in `snapshots/`.
-6. **Point ElBee Stats at it.** In **Settings › History**, enter the repository (`your-name/elbee-stats-history`) and choose **Import Now**. ElBee Stats reads it with the Personal Access Token you added in **Settings › GitHub**. For a private history repository, that token needs **Contents: Read-only** on it.
+6. **Point ElBee Stats at it.** In **Settings › Data**, enter the repository (`your-name/elbee-stats-history`) and choose **Fetch Now**. ElBee Stats reads it with the Personal Access Token you added in **Settings › GitHub**. For a private history repository, that token needs **Contents: Read-only** on it.
 
 After that it runs every day at 03:17 UTC, and ElBee Stats imports new files when it opens and after its scheduled refreshes, at most every 6 hours.
 

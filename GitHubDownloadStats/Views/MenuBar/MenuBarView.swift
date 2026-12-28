@@ -6,6 +6,7 @@ struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.dismiss) private var dismiss
     @Query(sort: \TrackedRepository.addedAt) private var repositories: [TrackedRepository]
 
     private struct Row: Identifiable {
@@ -40,11 +41,11 @@ struct MenuBarView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(refreshing || repositories.isEmpty)
-                .help("Refresh all repositories")
+                .help("Refresh all repositories").accessibilityLabel("Refresh all repositories")
             }
 
             HStack(spacing: 8) {
-                tile("Last 24 h", hasHistory ? today.signedFormatted : "—", tint: .primary)
+                tile("Last 24 hours", hasHistory ? today.signedFormatted : "—", tint: .primary)
                 tile("Last 7 days", hasHistory ? week.signedFormatted : "—", tint: .primary)
                 tile("Total", total.compactFormatted, tint: .primary)
             }
@@ -52,7 +53,7 @@ struct MenuBarView: View {
             if let change = model.lastRefreshChange {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: change.hasChanges ? "arrow.up.circle.fill" : "checkmark.circle")
-                        .foregroundStyle(change.hasChanges ? .green : .secondary)
+                        .foregroundStyle(change.hasChanges ? Color.statusRise : .secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(change.wrappingSummary).font(.callout.weight(.medium).monospacedDigit())
                             .fixedSize(horizontal: false, vertical: true)
@@ -66,13 +67,14 @@ struct MenuBarView: View {
             }
 
             if repositories.isEmpty {
-                Text("No repositories tracked yet.").font(.callout).foregroundStyle(.secondary)
+                Text("Add a repository or an account to see how it’s doing.").font(.callout).foregroundStyle(.secondary)
+                Button("Add…") { model.isShowingAddSheet = true; openMain() }
             } else if top.isEmpty {
                 Text(hasHistory ? "No downloads in the last 7 days." : "Changes appear after the next refresh.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Top this week").font(.caption).foregroundStyle(.secondary)
+                    Text("Most downloaded this week").font(.callout).foregroundStyle(.secondary)
                     ForEach(Array(top)) { row in
                         Button {
                             model.selectedRepositoryID = row.repo.persistentModelID
@@ -93,7 +95,7 @@ struct MenuBarView: View {
                                         .help("\(new.signedFormatted) downloads since the last refresh")
                                         .accessibilityLabel("\(new.formatted()) new since the last refresh")
                                 }
-                                Text((row.week ?? 0).signedFormatted).monospacedDigit().foregroundStyle(.green)
+                                Text((row.week ?? 0).signedFormatted).monospacedDigit().foregroundStyle(Color.statusRise)
                                     .accessibilityLabel("\((row.week ?? 0).formatted()) this week")
                             }
                             .padding(.vertical, 3)
@@ -123,15 +125,13 @@ struct MenuBarView: View {
                     .keyboardShortcut(.defaultAction)
                 Spacer()
                 Button {
-                    openSettings()
-                    // A menu bar-only app isn't brought forward on its own, so Settings would open behind.
-                    NSApp.activate()
+                    open { openSettings() }
                 } label: { Image(systemName: "gearshape") }
                     .buttonStyle(.borderless)
-                    .help("Settings")
+                    .help("Settings").accessibilityLabel("Settings")
                 Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
                     .buttonStyle(.borderless)
-                    .help("Quit ElBee Stats")
+                    .help("Quit ElBee Stats").accessibilityLabel("Quit ElBee Stats")
             }
         }
         .padding(14)
@@ -141,8 +141,14 @@ struct MenuBarView: View {
     }
 
     private func openMain() {
-        openWindow(id: "main")
-        NSApp.activate()
+        open { openWindow(id: "main") }
+    }
+
+    /// Closes this panel first: it stays open over the window otherwise, because it closes by itself only when another
+    /// app or the icon is clicked.
+    private func open(_ window: () -> Void) {
+        dismiss()
+        DockIcon.open(window)
     }
 
     private func tile(_ title: String, _ value: String, tint: Color) -> some View {

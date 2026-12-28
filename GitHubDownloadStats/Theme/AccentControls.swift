@@ -16,8 +16,10 @@ struct AccentProminentButtonStyle: PrimitiveButtonStyle {
     private struct OnAccentLabel<Label: View>: View {
         let label: Label
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.appearsActive) private var appearsActive
         var body: some View {
-            if Color.accentWantsDarkText {
+            // In a background window the button is grey, not amber, so the system's own text colour is right.
+            if Color.accentWantsDarkText && appearsActive {
                 label.foregroundStyle(Color.brandOnAccent.opacity(isEnabled ? 1 : 0.5))
             } else {
                 label

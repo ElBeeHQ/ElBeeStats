@@ -57,6 +57,8 @@ struct DockIconTests {
         (false, false, false), // both off would leave no way in: Dock icon shows
     ])
     func dockIconHidesOnlyWithMenuBar(showInDock: Bool, showInMenuBar: Bool, hidden: Bool) {
-        #expect(DockIcon.shouldHide(showInDock: showInDock, showInMenuBar: showInMenuBar) == hidden)
+        #expect(DockIcon.shouldHide(showInDock: showInDock, showInMenuBar: showInMenuBar, hasOpenWindow: false) == hidden)
+        // An open window needs the app's menus, which macOS gives only to apps in the Dock.
+        #expect(!DockIcon.shouldHide(showInDock: showInDock, showInMenuBar: showInMenuBar, hasOpenWindow: true))
     }
 }

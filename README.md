@@ -24,7 +24,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.jpg">
-    <img src="assets/screenshot-light.jpg" alt="ElBee Stats' Overview for a made-up repository: total downloads, downloads per day and downloads per release">
+    <img src="assets/screenshot-light.jpg" alt="ElBee Stats' Overview for a made-up repository: what happened in the last 30 days, downloads each day and what stands out">
   </picture>
 </p>
 
@@ -34,6 +34,7 @@ accounts.
 
 ## Why ElBee Stats
 
+- **Easy to understand.** Every page says what happened in a plain sentence, then shows the chart.
 - **The history GitHub doesn't keep:** downloads per day, the change over 24 hours and 7 days, and dashed lines
   marking each release.
 - **Real downloads, not update checks.** Update feeds and checksum files stay out of the totals and are shown
@@ -44,6 +45,7 @@ accounts.
   included. A menu bar summary and a desktop widget keep it in view.
 - **Private by design.** No account, analytics, ads or tracking. It connects only to GitHub, and an optional token
   stays in your Mac's Keychain.
+- **Your history is safe.** Back it up to one file and restore it any time. Removing something can be undone.
 - **Updates itself,** from this page, checked against ElBee Stats' signing key. Your repositories and history are kept.
 
 ## Download

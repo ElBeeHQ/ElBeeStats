@@ -68,8 +68,7 @@ struct RepositoryMetrics {
         checksumTotal = assets.filter { $0.kind == .checksum }.reduce(0) { $0 + $1.downloadCount }
 
         let published = repository.releases.filter { !$0.draft }
-        latestRelease = published.filter { !$0.prerelease }.max { $0.sortDate < $1.sortDate }
-            ?? published.max { $0.sortDate < $1.sortDate }
+        latestRelease = Self.latest(published)
 
         firstAssetDate = counted.map(\.createdAt).min()
         if let first = firstAssetDate {
@@ -139,6 +138,9 @@ struct RepositoryMetrics {
     struct HistoryPoint: Identifiable {
         let date: Date
         let value: Int
+        /// Set when a day's figure covers more than that day, because nothing was saved on the days before it: the
+        /// last day that was.
+        var since: Date? = nil
         var id: Date { date }
     }
 
@@ -162,7 +164,8 @@ struct RepositoryMetrics {
         let days = lastPerDay.keys.sorted()
         guard days.count >= 2 else { return [] }
         return zip(days.dropFirst(), days).map { day, prev in
-            HistoryPoint(date: day, value: (lastPerDay[day] ?? 0) - (lastPerDay[prev] ?? 0))
+            HistoryPoint(date: day, value: (lastPerDay[day] ?? 0) - (lastPerDay[prev] ?? 0),
+                         since: calendar.dateComponents([.day], from: prev, to: day).day == 1 ? nil : prev)
         }
     }
 

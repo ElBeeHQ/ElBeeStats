@@ -1,17 +1,79 @@
 import SwiftData
 import SwiftUI
 
+/// How repositories are ordered in the sidebar, within each section.
+nonisolated enum SidebarSort: String, CaseIterable, Identifiable, Sendable {
+    case downloads, stars, released, name, added
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .downloads: "Most Downloaded"
+        case .stars: "Most Stars"
+        case .released: "Newest Release"
+        case .name: "Name"
+        case .added: "Recently Added"
+        }
+    }
+
+    /// What ordering needs to know about a repository.
+    struct Key: Equatable, Sendable {
+        let name: String
+        let downloads: Int
+        let stars: Int
+        let released: Date?
+        let added: Date
+    }
+
+    /// Whether `a` goes before `b`. Ties go by name, so the order never jumps about.
+    func isBefore(_ a: Key, _ b: Key) -> Bool {
+        func byName() -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
+        switch self {
+        case .downloads: return a.downloads != b.downloads ? a.downloads > b.downloads : byName()
+        case .stars: return a.stars != b.stars ? a.stars > b.stars : byName()
+        case .released:
+            let (x, y) = (a.released ?? .distantPast, b.released ?? .distantPast)
+            return x != y ? x > y : byName()
+        case .name: return byName()
+        case .added: return a.added != b.added ? a.added > b.added : byName()
+        }
+    }
+
+    /// Whether a repository matches what was typed: every word somewhere in its name, owner or description.
+    static func matches(_ filter: String, fullName: String, description: String?) -> Bool {
+        let text = "\(fullName) \(description ?? "")"
+        return filter.split(separator: " ").allSatisfy { text.localizedStandardContains($0) }
+    }
+}
+
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.undoManager) private var undoManager
     let repositories: [TrackedRepository]
     @Query(sort: \TrackedAccount.addedAt) private var accounts: [TrackedAccount]
+    @AppStorage(SettingsKeys.sidebarSort) private var sort = SidebarSort.downloads
+    @State private var filter = ""
+    @FocusState private var isFilterFocused: Bool
     @State private var pendingRemoval: TrackedRepository?
     @State private var pendingAccountRemoval: TrackedAccount?
 
+    private var isFiltering: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// `repositories` that match the filter, in the chosen order.
+    private func arranged(_ repositories: [TrackedRepository]) -> [TrackedRepository] {
+        repositories
+            .filter { !isFiltering || SidebarSort.matches(filter, fullName: $0.fullName, description: $0.repoDescription) }
+            .map { repo in (repo, SidebarSort.Key(name: repo.name, downloads: repo.totalDownloads, stars: repo.stargazersCount,
+                                                  released: sort == .released ? repo.releases.filter { !$0.draft }.map(\.sortDate).max() : nil,
+                                                  added: repo.addedAt)) }
+            .sorted { sort.isBefore($0.1, $1.1) }
+            .map(\.0)
+    }
+
     var body: some View {
         @Bindable var model = model
-        let standalone = repositories.filter { $0.account == nil }
+        let standalone = arranged(repositories.filter { $0.account == nil })
 
         List(selection: $model.selectedRepositoryID) {
             if !standalone.isEmpty {
@@ -27,18 +89,24 @@ struct SidebarView: View {
         .overlay {
             if repositories.isEmpty && accounts.isEmpty {
                 ContentUnavailableView {
-                    Label("Nothing Tracked Yet", systemImage: "tray")
+                    Label("Nothing Here Yet", systemImage: "tray")
                 } description: {
-                    Text("Press ⌘N and enter a repository or a GitHub username.")
+                    Text("Repositories you add appear here.")
                 }
+            } else if isFiltering && !repositories.contains(where: { SidebarSort.matches(filter, fullName: $0.fullName, description: $0.repoDescription) }) {
+                ContentUnavailableView.search(text: filter)
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !repositories.isEmpty { filterBar }
         }
         .safeAreaInset(edge: .bottom) {
             if let until = model.quotaPausedUntil, until > .now {
-                Label("Paused to save API quota. Resumes \(until.formatted(.relative(presentation: .named))).",
+                Label("Paused, because GitHub’s hourly limit is nearly used up. Carries on \(until.formatted(.relative(presentation: .named))).",
                       systemImage: "hourglass")
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.bar)
@@ -49,84 +117,126 @@ struct SidebarView: View {
                 Button { model.isShowingAddSheet = true } label: {
                     Label("Add", systemImage: "plus")
                 }
-                .help("Track a repository or follow a GitHub account (⌘N)")
+                .help("Add a repository, or follow a person or organisation (⌘N)")
             }
+        }
+        .onChange(of: model.isFilteringSidebar) { _, wanted in
+            guard wanted else { return }
+            isFilterFocused = true
+            model.isFilteringSidebar = false
         }
         .confirmationDialog("Remove \(pendingRemoval?.fullName ?? "repository")?",
                             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
                             titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
-                if let repo = pendingRemoval { model.remove(repo) }
+                if let repo = pendingRemoval { model.remove(repo, undoManager: undoManager) }
                 pendingRemoval = nil
             }
         } message: {
             if let login = pendingRemoval?.account?.login {
-                Text("All locally recorded download history for this repository will be deleted. It won’t be re-added when @\(login) is checked for new repositories.")
+                Text("Its saved history goes too. You can undo this until you quit ElBee Stats. It won’t come back by itself when @\(login) is checked for new repositories.")
             } else {
-                Text("All locally recorded download history for this repository will be deleted.")
+                Text("Its saved history goes too. You can undo this until you quit ElBee Stats.")
             }
         }
         .confirmationDialog("Stop following @\(pendingAccountRemoval?.login ?? "")?",
                             isPresented: Binding(get: { pendingAccountRemoval != nil }, set: { if !$0 { pendingAccountRemoval = nil } }),
                             titleVisibility: .visible) {
-            Button("Stop Following, Keep Repositories") {
-                if let account = pendingAccountRemoval { model.removeAccount(account, keepRepositories: true) }
+            Button("Keep Its Repositories") {
+                if let account = pendingAccountRemoval { model.removeAccount(account, keepRepositories: true, undoManager: undoManager) }
                 pendingAccountRemoval = nil
             }
-            Button("Remove Account and Its Repositories", role: .destructive) {
-                if let account = pendingAccountRemoval { model.removeAccount(account, keepRepositories: false) }
+            Button("Remove Its Repositories Too", role: .destructive) {
+                if let account = pendingAccountRemoval { model.removeAccount(account, keepRepositories: false, undoManager: undoManager) }
                 pendingAccountRemoval = nil
             }
         } message: {
-            Text("New repositories will no longer be added automatically. Removing its repositories also deletes their recorded download history.")
+            Text("New repositories will no longer be added. Removing its repositories removes their saved history as well. You can undo either until you quit ElBee Stats.")
         }
+    }
+
+    // MARK: Filter and order
+
+    private var filterBar: some View {
+        HStack(spacing: Space.xs) {
+            HStack(spacing: Space.xs) {
+                Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
+                TextField("Filter", text: $filter)
+                    .textFieldStyle(.plain)
+                    .focused($isFilterFocused)
+                    .onExitCommand { filter = ""; isFilterFocused = false }
+                    .accessibilityLabel("Filter repositories")
+                if !filter.isEmpty {
+                    Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear the filter")
+                }
+            }
+            .padding(.horizontal, 7).padding(.vertical, 5)
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            Menu {
+                Picker("Order", selection: $sort) { ForEach(SidebarSort.allCases) { Text($0.title).tag($0) } }
+                    .pickerStyle(.inline)
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Order: \(sort.title)")
+            .accessibilityLabel("Order, \(sort.title)")
+        }
+        .padding(.horizontal, 10).padding(.bottom, 6)
     }
 
     // MARK: Account section
 
     @ViewBuilder
     private func accountSection(_ account: TrackedAccount) -> some View {
-        let all = account.repositories.sorted {
-            $0.totalDownloads != $1.totalDownloads ? $0.totalDownloads > $1.totalDownloads
-                : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
+        let all = arranged(account.repositories)
         let visible = all.filter(account.isVisible)
         let hiddenCount = all.count - visible.count
 
-        Section {
-            let accountNew = model.lastRefreshChange?.newDownloads(in: account.repositories)
-            HStack {
-                Label("All Repositories", systemImage: "square.grid.2x2")
-                Spacer(minLength: 4)
-                if let accountNew {
-                    RefreshDeltaLabel(downloads: accountNew)
-                        .accessibilityLabel("\(accountNew.formatted()) new downloads since the last refresh")
+        if !isFiltering || !all.isEmpty {
+            Section {
+                let accountNew = model.lastRefreshChange?.newDownloads(in: account.repositories)
+                HStack {
+                    Label("All Repositories", systemImage: "square.grid.2x2")
+                    Spacer(minLength: 4)
+                    if let accountNew {
+                        RefreshDeltaLabel(downloads: accountNew)
+                            .accessibilityLabel("\(accountNew.formatted()) new downloads since the last refresh")
+                    }
                 }
-            }
-            .onAccentWhenSelected()
-            .animation(.easeOut(duration: 0.6), value: accountNew)
-                .tag(account.persistentModelID as PersistentIdentifier?)
-                .help("Combined statistics for @\(account.login)" + (accountNew.map { "\n\($0.signedFormatted) downloads since the last refresh" } ?? ""))
-                .contextMenu { accountMenu(account) }
-            ForEach(visible) { repoRow($0) }
-            if visible.isEmpty && model.isSyncing(account) {
-                Label("Finding repositories…", systemImage: "magnifyingglass")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if hiddenCount > 0 {
-                Button {
-                    account.showReposWithoutReleases = true
-                } label: {
-                    Text("\(hiddenCount) hidden (no releases, forks, or archived)")
-                        .font(.caption).foregroundStyle(.secondary)
+                .onAccentWhenSelected()
+                .animation(.easeOut(duration: 0.6), value: accountNew)
+                    .tag(account.persistentModelID as PersistentIdentifier?)
+                    .help("Combined statistics for @\(account.login)" + (accountNew.map { "\n\($0.signedFormatted) downloads since the last refresh" } ?? ""))
+                    .contextMenu { accountMenu(account) }
+                ForEach(visible) { repoRow($0) }
+                if visible.isEmpty && model.isSyncing(account) {
+                    Label("Finding repositories…", systemImage: "magnifyingglass")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .help("Click to show repositories without releases. Fork and archived filters are in this account’s context menu.")
+                if hiddenCount > 0 {
+                    Button { show(all.filter { !account.isVisible($0) }, in: account) } label: {
+                        Text("Show \(hiddenCount.formatted()) Hidden").font(.callout).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Hidden: \(account.hiddenKinds). Choose what to show in this account’s … menu.")
+                }
+            } header: {
+                AccountHeader(account: account, repoCount: all.count, isSyncing: model.isSyncing(account)) { accountMenu(account) }
+                    .contextMenu { accountMenu(account) }
             }
-        } header: {
-            AccountHeader(account: account, repoCount: all.count, isSyncing: model.isSyncing(account))
-                .contextMenu { accountMenu(account) }
         }
+    }
+
+    /// Turns on only what's hiding `repos`: showing forks or archived repositories also adds new ones later.
+    private func show(_ repos: [TrackedRepository], in account: TrackedAccount) {
+        if repos.contains(where: \.isFork) { account.includeForks = true }
+        if repos.contains(where: \.isArchived) { account.includeArchived = true }
+        if !repos.allSatisfy(account.isVisible) { account.showReposWithoutReleases = true }
     }
 
     @ViewBuilder
@@ -136,18 +246,20 @@ struct SidebarView: View {
         }
         .disabled(model.isSyncing(account))
         Divider()
-        Toggle("Include Forks", isOn: Binding(get: { account.includeForks }, set: { value in
-            account.includeForks = value
-            if value { Task { await model.syncAccount(account, markNew: false) } }
-        }))
-        Toggle("Include Archived Repositories", isOn: Binding(get: { account.includeArchived }, set: { value in
-            account.includeArchived = value
-            if value { Task { await model.syncAccount(account, markNew: false) } }
-        }))
-        Toggle("Show Repositories Without Releases", isOn: Binding(get: { account.showReposWithoutReleases },
-                                                                   set: { account.showReposWithoutReleases = $0 }))
+        Section("Show") {
+            Toggle("Repositories Without Releases", isOn: Binding(get: { account.showReposWithoutReleases },
+                                                                  set: { account.showReposWithoutReleases = $0 }))
+            Toggle("Forks", isOn: Binding(get: { account.includeForks }, set: { value in
+                account.includeForks = value
+                if value { Task { await model.syncAccount(account, markNew: false) } }
+            }))
+            Toggle("Archived Repositories", isOn: Binding(get: { account.includeArchived }, set: { value in
+                account.includeArchived = value
+                if value { Task { await model.syncAccount(account, markNew: false) } }
+            }))
+        }
         if !account.excludedRepoNames.isEmpty {
-            Button("Restore \(account.excludedRepoNames.count) Removed Repositories") {
+            Button(account.excludedRepoNames.count == 1 ? "Add Back 1 Removed Repository" : "Add Back \(account.excludedRepoNames.count.formatted()) Removed Repositories") {
                 account.excludedRepoNames = []
                 Task { await model.syncAccount(account, markNew: false) }
             }
@@ -179,23 +291,25 @@ struct SidebarView: View {
         Button {
             Clipboard.copy(repo.fullName)
         } label: { Label("Copy Name", systemImage: "doc.on.doc") }
-        Button { model.showLinkSourceSheet(for: repo) } label: { Label("Link Homebrew…", systemImage: "link") }
+        Button { model.showLinkSourceSheet(for: repo) } label: { Label("Add Homebrew Installs…", systemImage: "link") }
         Divider()
         Button(role: .destructive) { pendingRemoval = repo } label: { Label("Remove…", systemImage: "trash") }
     }
 }
 
-struct AccountHeader: View {
+struct AccountHeader<Actions: View>: View {
     let account: TrackedAccount
     let repoCount: Int
     let isSyncing: Bool
+    @ViewBuilder let actions: Actions
 
     var body: some View {
         HStack(spacing: 6) {
             AvatarView(urlString: account.avatarURL, size: 16)
             Text("@\(account.login)")
             if account.lastSyncError != nil {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.statusWarning)
+                    .accessibilityLabel("The last check failed")
             }
             Spacer()
             if isSyncing {
@@ -203,20 +317,33 @@ struct AccountHeader: View {
             } else {
                 Text(repoCount.formatted()).monospacedDigit()
             }
+            Menu { actions } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Options for @\(account.login)")
+                .accessibilityLabel("Options for \(account.login)")
         }
         .help(helpText)
     }
 
     private var helpText: String {
         var lines = [account.displayName ?? account.login,
-                     account.isOrganization ? "Organization" : "User"]
+                     account.isOrganization ? "Organisation" : "Person"]
         if let error = account.lastSyncError {
             lines.append("Last check failed: \(error)")
         } else if let synced = account.lastSyncedAt {
             lines.append("Checked for new repositories \(synced.formatted(.relative(presentation: .named)))")
         }
-        lines.append("Right-click for options.")
         return lines.joined(separator: "\n")
+    }
+}
+
+private extension TrackedAccount {
+    /// What this account's filters leave out, in words.
+    var hiddenKinds: String {
+        [showReposWithoutReleases ? nil : "no releases", includeForks ? nil : "forks", includeArchived ? nil : "archived"]
+            .compactMap { $0 }.formatted(.list(type: .and))
     }
 }
 
@@ -250,11 +377,16 @@ struct RepositoryRow: View {
                         Text("Refreshing…")
                     } else if repository.lastError != nil {
                         Label("Refresh failed", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(isOnAccent ? AnyShapeStyle(Color.brandOnAccent) : AnyShapeStyle(.orange))
+                            .foregroundStyle(isOnAccent ? AnyShapeStyle(Color.brandOnAccent) : AnyShapeStyle(Color.statusWarning))
                     } else if repository.lastRefreshedAt == nil {
                         Text("Waiting to refresh")
                     } else if let date = repository.lastRefreshedAt {
-                        Text("\(repository.owner) · \(date, format: .relative(presentation: .named))")
+                        // Under an account, its name is just above.
+                        if repository.account == nil {
+                            Text("\(repository.owner) · \(date, format: .relative(presentation: .named))")
+                        } else {
+                            Text("Updated \(date, format: .relative(presentation: .named))")
+                        }
                     }
                 }
                 .font(.caption)
@@ -288,7 +420,7 @@ struct RepositoryRow: View {
     }
 
     private var countHelp: String {
-        var lines = ["\(repository.totalDownloads.formatted()) total asset downloads"]
+        var lines = ["\(repository.totalDownloads.formatted()) downloads in all"]
         if let change, let refreshChange { lines.append(change.helpText(finishedAt: refreshChange.finishedAt)) }
         return lines.joined(separator: "\n")
     }

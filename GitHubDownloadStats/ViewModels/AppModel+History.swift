@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// Settings › History: imports the daily snapshot files the history Action commits to a repository of the person's
+/// Settings › Data: imports the daily snapshot files the history Action commits to a repository of the person's
 /// own (`Distribution/history-action`), filling the gaps in each tracked repository's history. Never changes the
 /// app's own snapshots (see `HistoryImport.plan`). Runs from the existing scheduler: on launch, then at most every
 /// 6 hours, plus Import Now.
@@ -13,7 +13,7 @@ extension AppModel {
         var filesRead = 0
         var failures: [String] = []
         var summary: String {
-            var parts = ["\(added.formatted()) snapshot\(added == 1 ? "" : "s") added from \(filesRead.formatted()) file\(filesRead == 1 ? "" : "s")"]
+            var parts = ["\(added.formatted()) \(added == 1 ? "point" : "points") of history added from \(filesRead.formatted()) file\(filesRead == 1 ? "" : "s")"]
             if !failures.isEmpty { parts.append("\(failures.count.formatted()) couldn’t be read") }
             return parts.joined(separator: " · ")
         }

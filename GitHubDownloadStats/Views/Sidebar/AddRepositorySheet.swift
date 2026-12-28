@@ -4,7 +4,7 @@ struct AddRepositorySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
-    @State private var includeForks = false
+    @State private var includeForks = UserDefaults.standard.bool(forKey: SettingsKeys.newAccountForks)
     @State private var isWorking = false
     @State private var errorMessage: String?
     @FocusState private var focused: Bool
@@ -19,12 +19,13 @@ struct AddRepositorySheet: View {
                     .font(.system(size: 30))
                     .foregroundStyle(Color.brandAccentText)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Track Downloads").font(.title3.bold())
-                    Text("Enter owner/repo, a GitHub username, or a GitHub URL.").foregroundStyle(.secondary)
+                    Text("Add from GitHub").font(.title3.bold())
+                    Text("Paste a link, or type a name. It can be yours or anyone’s.").foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            TextField("owner/repo, username, or https://github.com/…", text: $input)
+            TextField("GitHub link or name", text: $input, prompt: Text("owner/repository, or a username"))
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit(add)
@@ -33,21 +34,19 @@ struct AddRepositorySheet: View {
             Group {
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.statusFailure)
                 } else {
                     switch parsed {
                     case .repository(let ref):
-                        Label("Will track \(ref.fullName)", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                        Label("Adds the repository \(ref.fullName)", systemImage: "shippingbox")
                     case .account(let ref):
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("Will follow @\(ref.login): adds all of their repositories and checks for new ones automatically.",
+                            Label("Follows @\(ref.login): adds all of their repositories, and new ones as they appear.",
                                   systemImage: "person.crop.circle.badge.plus")
-                                .foregroundStyle(.green)
-                            Toggle("Include forks", isOn: $includeForks)
+                            Toggle("Include forks (their copies of other people’s code)", isOn: $includeForks)
                                 .toggleStyle(.checkbox)
                             if !usingToken {
-                                Label("Without a token you get 60 requests/hour, about one per repository. Large accounts fill in over several hours; add a token in Settings to speed this up.",
+                                Label("GitHub allows 60 requests an hour without a token, so a large account fills in over a few hours. Add a token in Settings › GitHub to speed it up.",
                                       systemImage: "info.circle")
                                     .foregroundStyle(.secondary)
                             }
@@ -57,13 +56,13 @@ struct AddRepositorySheet: View {
                             if model.hasToken && model.rateLimit.tokenRejected {
                                 Label("GitHub rejected your token, so only public repositories and accounts can be added. Save a new token in Settings.",
                                       systemImage: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.statusWarning)
                             } else {
-                                Text(model.hasToken ? "Using your Personal Access Token." : "Public repositories work without a token (60 requests/hour).")
+                                Text(model.hasToken ? "Your token is in use, so private repositories you can see work too." : "Anything public works straight away. Private repositories need a token, in Settings › GitHub.")
                                     .foregroundStyle(.secondary)
                             }
                         } else {
-                            Label("Not a recognised repository or username", systemImage: "questionmark.circle")
+                            Label("That doesn’t look like a repository or a username. Try owner/repository.", systemImage: "questionmark.circle")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -109,7 +108,7 @@ struct AddRepositorySheet: View {
                 }
                 dismiss()
             } catch GitHubAPIError.notFound {
-                errorMessage = "GitHub couldn’t find that \(parsed.isAccount ? "user or organization" : "repository")."
+                errorMessage = "GitHub couldn’t find that \(parsed.isAccount ? "person or organisation" : "repository")."
             } catch {
                 errorMessage = error.localizedDescription
             }

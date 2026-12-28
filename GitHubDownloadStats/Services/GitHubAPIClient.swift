@@ -70,9 +70,18 @@ final class RateLimitStatus {
     /// until a different token is saved.
     var tokenRejected = false
 
-    var fraction: Double {
-        guard let limit, limit > 0, let remaining else { return 1 }
+    /// The share of the hourly limit that's left, 0 to 1; nil when it isn't known, or belongs to an hour that's over.
+    func fraction(now: Date = .now) -> Double? {
+        guard let limit, limit > 0, let remaining else { return nil }
+        if let reset, reset <= now { return nil }
         return Double(remaining) / Double(limit)
+    }
+
+    /// "4 GitHub requests left until 14:05", only when less than a tenth is left.
+    func lowText(now: Date = .now) -> String? {
+        guard let fraction = fraction(now: now), fraction < 0.1, let remaining else { return nil }
+        let until = reset.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        return remaining == 0 ? "No GitHub requests left\(until)" : "\(remaining.formatted()) GitHub request\(remaining == 1 ? "" : "s") left\(until)"
     }
 
     func update(from response: HTTPURLResponse, authenticated: Bool) {
@@ -177,7 +186,7 @@ final class GitHubAPIClient {
         return all
     }
 
-    // MARK: History repository (Settings › History)
+    // MARK: History repository (Settings › Data)
 
     /// Paths of every file under `folder` in the repository's default branch, in one request (Git Trees API,
     /// recursive). GitHub cuts that list short for a very large repository (`truncated`); then `folder` is read

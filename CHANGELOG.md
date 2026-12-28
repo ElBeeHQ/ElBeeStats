@@ -1,5 +1,49 @@
 # Changelog
 
+## v2.0.0: Clear at a glance
+
+*28 December 2026*
+
+ElBee Stats has been redesigned from top to bottom so anyone can understand it. Each page tells you what happened in plain words, then shows the chart. You can also back up your history. Everything you've saved carries over.
+
+### Added
+
+- **Plain sentences first.** Each chart starts with what it shows, such as "165 more people starred this in the last 30 days." When there isn't enough history to compare fairly, it says so, and from when it can.
+- **Four tabs for each repository:** Overview, Downloads, Releases and Audience (⌘1 to ⌘4). One choice of 7 days, 30 days, 90 days, 1 year or All applies to all of them.
+- **What stands out,** on Overview: up to four things worth knowing, each opening the page it comes from.
+- **Release notes in the app.** The Releases tab lists every release with its notes, files and downloads.
+- **A table behind most charts,** for reading exact figures or using VoiceOver.
+- **Back up and restore,** in **Settings › Data**. A backup is one file with your repositories, history and notes. Restoring adds what's missing and never removes anything. Your token and settings aren't in it.
+- **Undo for removals.** Removing a repository or an account can be undone until you quit, with its history.
+- **Filter and order the sidebar.** Press ⌘F to filter; order by downloads, stars, newest release, name or when you added it.
+- **A shorter way to a GitHub token.** **Settings › GitHub** opens GitHub's form with the name and read-only permissions filled in, and lists what a token adds.
+- **Choose what new accounts show** (forks, archived repositories and repositories without releases), in **Settings › Tracking**.
+
+### Changed
+
+- **Everyday names.** Total Asset Downloads is now All downloads, Upgrade Adoption is Which versions people get, Release Rhythm is How often releases come out, Bandwidth Served is Data downloaded (an estimate), and Assets are Files. GitHub's own words, such as stars and forks, stay, with a short explanation.
+- **Settings has five panes:** General, GitHub, Tracking, Notifications and Data. The history Action, with its steps, is now in Data.
+- **Share and Export are one menu.**
+- **GitHub's request limit** appears in the toolbar only when it's nearly used up. It's always in **Settings › GitHub**.
+- **A failed refresh is shown on the repository's page,** with **Try Again**, rather than in an alert.
+- **Account options** have a visible **…** button beside the account's name. Accounts you follow from now on show repositories without releases too; change this in **Settings › Tracking**.
+- **Green, orange and red text** is darker in Light Mode and lighter in Dark Mode, so it's easier to read.
+
+### Fixed
+
+- **The menus at the top of the screen are ElBee Stats' own** when you open it from the menu bar icon with **Show in Dock** off. They stayed the previous app's, even after clicking the window. The Dock icon now appears while a window is open, because macOS shows menus only for apps in the Dock, and goes when you close it.
+- **The menu bar icon's panel closes** when you open ElBee Stats, a repository or Settings from it. It stayed open over the window.
+- **A damaged database no longer stops the app opening.** A window explains what happened and what to do, and keeps the file.
+- **Days when ElBee Stats wasn't running** no longer make the next day look like the busiest.
+- **The newest release's name** shows under its bar in the chart of each release's downloads.
+- **Default buttons** are readable while their window is in the background in Dark Mode.
+
+### For contributors
+
+- The database now has a named schema, `StatsSchemaV1`, and a migration plan. It's stored exactly as in 1.5. See `SchemaVersions.swift` before changing a model.
+- `Takeaway` holds every sentence and `PeriodComparison` every comparison, both without SwiftUI. `StatusColor` and `Space` are the colours with a meaning and the spacing.
+- `BackupTests` fails if a stored property is missing from the backup.
+
 ## v1.5.0: Open source, and quieter at login
 
 *28 December 2026*

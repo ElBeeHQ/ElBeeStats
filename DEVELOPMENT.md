@@ -6,13 +6,16 @@ GitHub only reports cumulative `download_count` totals. ElBee Stats saves a snap
 
 ## Features
 - **Track repositories or whole accounts.** Enter `owner/repo`, a GitHub URL, or a username or organisation. For an account, every repository is tracked and new ones are picked up automatically.
-- **Overview:** total downloads, latest release, downloads per day and bandwidth served. Changes since the last refresh, over 24 hours and over 7 days. Downloads per release, download history, and platform and architecture breakdown. Upgrade adoption, community growth (stars, forks, watchers, issues), and clone and view traffic.
+- **Four tabs for each repository:** Overview (what happened, and what stands out), Downloads, Releases (notes, files, which versions people get) and Audience (stars, forks, watchers, issues, visitors). One date range applies to all of them (`StatsRange`, `RangeStats`).
+- **Plain sentences first:** every chart starts with a sentence saying what it shows (`Takeaway`), compares fairly or says why it can't (`PeriodComparison`), and most have a table behind them.
+- **Backup, restore and undo:** one JSON file with every stored property; restoring only adds (`BackupDocument`, `BackupService`). Removals use the same code for Undo.
+- **A database that can't be opened** is kept and explained (`StatsStore`, `StoreRecoveryView`), never replaced silently.
 - **What changed since the last refresh:** after a refresh you start, each sidebar row shows its new downloads as "+N" for an hour, and a banner and a menu bar line give the totals (`RefreshChange`).
 - **Downloads by Source:** link a Homebrew cask or formula to a repository and see its installs beside GitHub downloads for the last 30, 90 and 365 days, with a combined total. A cask that downloads your GitHub release file is already in GitHub's count, so it isn't added twice (`LinkedSource`, `DownloadSource`, `SourceComparison`). Built so npm, PyPI and Docker Hub can be added later.
 - **Estimated people** (optional, off by default): flags downloads that look automated (rate bursts, a single file spiking after a release, the same rise on every file) and shows an estimate beside the raw total (`AutomatedDownloads`).
-- **History with no gaps** (optional): a daily GitHub Action in a repository of your own saves snapshots, and the app imports them without touching its own (`Distribution/history-action`, `HistoryImport`, Settings › History).
+- **History with no gaps** (optional): a daily GitHub Action in a repository of your own saves snapshots, and the app imports them without touching its own (`Distribution/history-action`, `HistoryImport`, Settings › Data).
 - **Real downloads vs update checks:** update feeds and checksum files are excluded from totals by default, and update-feed downloads are shown separately as "Update Checks". Any file can be reclassified in the inspector.
-- **Assets explorer:** a sortable, filterable table of every asset, with an inspector showing all metadata, the SHA-256 digest, the download URL and the release notes.
+- **All Files,** in Releases: a sortable, filterable table of every release file, with an inspector showing all metadata, the SHA-256 digest, the download URL and the release notes.
 - **Release markers:** dashed lines on the history and trend charts show when each release came out.
 - **Menu bar and background:** a menu bar summary (last 24 hours, last 7 days, total, top repositories this week). Refreshes and account checks keep running after the main window is closed. Optional launch at login, without the main window (`LoginLaunch`).
 - **New installs vs updates:** installers against the archives updaters fetch (Sparkle's .zip beside a .dmg), per release and over 7 days (`InstallSplit`, `AssetClassifier.installRole`).
@@ -58,13 +61,15 @@ For ElBeeHQ. Releases are made from the working repository and published to [ElB
 Updates use [Sparkle](https://sparkle-project.org) (`Updates/AppUpdater.swift`). The feed is `appcast.xml` on the public repository (`SUFeedURL` in `GitHubDownloadStats-Info.plist`), and every update is signed with ElBee Stats' own EdDSA key; see `Scripts/SPARKLE-SETUP.md` for the one-time key setup.
 
 ## Tests
-Unit tests use Swift Testing and live in `ElBeeStatsTests/`. They cover input parsing, file classification, snapshot clean-up, API decoding, metrics, the share image, the refresh change and the automated-downloads rules. Run them with ⌘U, or:
+Unit tests use Swift Testing and live in `ElBeeStatsTests/`. They cover the sentences and comparisons, backup and restore, opening a database from 1.3 and 1.5, input parsing, file classification, snapshot clean-up, API decoding, metrics, the share image, the refresh change and the automated-downloads rules. Run them with ⌘U, or:
 ```
 xcodebuild test -project GitHubDownloadStats.xcodeproj -scheme GitHubDownloadStats -destination 'platform=macOS'
 ```
 When the app hosts the tests it uses an in-memory store and never reads the Keychain, so your data and token aren't touched.
 
 `Scripts/test-login-launch.swift` checks a built app's launch at login without logging out: it opens the app with the event macOS sends a login item and watches for its window.
+
+`Scripts/test-menu-bar.swift` clicks the menu bar icon, then **Open ElBee Stats** or Settings, with Show in Dock on and off. It checks that the menus at the top of the screen are the app's own (`DockIcon`) and that the icon's panel closes. It uses the mouse and needs Accessibility permission.
 
 GitHub Actions (`.github/workflows/ci.yml`) builds the app and runs the tests on every push to `main` and on pull requests. CI signs the build ad hoc because it has no certificate.
 
@@ -74,20 +79,22 @@ GitHub Actions (`.github/workflows/ci.yml`) builds the app and runs the tests on
 | ⌘N | Add repository or account |
 | ⌘R / ⇧⌘R | Refresh selected / Refresh all |
 | ⇧⌘K | Check followed accounts for new repositories |
-| ⌘1 / ⌘2 | Overview / Assets tab |
+| ⌘1 to ⌘4 | Overview / Downloads / Releases / Audience |
+| ⌘F | Filter the sidebar |
 | ⇧⌘E / ⇧⌘J | Export CSV / JSON |
 | ⌥⌘I | Toggle inspector |
 
 ## Project structure
 - `App/`: app entry point, scenes, menu commands
-- `Models/`: GitHub API types, SwiftData models (`TrackedAccount`, `TrackedRepository`, `ReleaseRecord`, `AssetRecord`, `Snapshot`), `RepositoryMetrics`, `AssetClassifier`
+- `Models/`: `Takeaway` and `PeriodComparison` (the sentences and the comparisons behind them), `SchemaVersions` (how to change the database), GitHub API types, SwiftData models (`TrackedAccount`, `TrackedRepository`, `ReleaseRecord`, `AssetRecord`, `Snapshot`), `RepositoryMetrics`, `AssetClassifier`
 - `Updates/`: `AppUpdater`, a small wrapper around Sparkle's standard updater
 - `Services/`: `GitHubAPIClient` (pagination, rate-limit headers), `KeychainHelper`, input parsing, `ExportService`, `NotificationService`, `ShareService` and README badges, `LaunchAtLogin`, `LoginLaunch`
 - `Licences/`: the GPL and Sparkle's licence, copied into the app
+- `Theme/Tokens.swift`: colours with a meaning (`statusRise`, `statusWarning`, `statusFailure`) and spacing. Use them instead of `.green`, `.orange` and `.red`, which are too faint for text
 - `Theme/Brand.swift`: ElBee brand colours, matching ElBee Player and the ElBee design system: the amber accent (also the `AccentColor` asset), `brandAccentText` for amber text, the honey → amber → ember gradient for artwork only, a chart series palette with no violet, and the wordmark
 - `ViewModels/`: `AppModel` (refresh and account-sync pipeline, quota guard, selection and token state) and `AppModel+Background` (scheduler, snapshot clean-up, notification triggers)
 - `Design/`: the app icon (`Honeycomb/`), the previous Stats Monitor icon (`StatsMonitor/`) and the first logo concepts (`Logo/`)
-- `Views/`: sidebar, Overview cards and charts, Assets explorer and inspector, account dashboard, menu bar, share card, Settings
+- `Views/`: sidebar, the four repository pages and their charts, the files table and inspector, account dashboard, menu bar, share card, Settings
 - `ElBeeStatsTests/`: unit tests
 
 The app runs in the App Sandbox with outgoing network connections and user-selected file access (for export) enabled.

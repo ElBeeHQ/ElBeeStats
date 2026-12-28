@@ -5,6 +5,7 @@ import SwiftUI
 struct GitHubDownloadStatsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer
+    private let storeProblem: StoreProblem?
     @State private var model: AppModel
     @State private var updater = AppUpdater()
     @AppStorage(SettingsKeys.showMenuBarExtra) private var showMenuBarExtra = true
@@ -16,14 +17,22 @@ struct GitHubDownloadStatsApp: App {
             exit(64)
         }
         #endif
-        let schema = Schema([TrackedAccount.self, TrackedRepository.self, ReleaseRecord.self, AssetRecord.self, Snapshot.self, ChartNote.self, LinkedSource.self])
+        // Unit tests run inside the app: give them a throwaway store and leave real data alone.
+        let configuration = StatsStore.configuration(inMemory: AppEnvironment.usesThrowawayState)
+        var problem: StoreProblem?
         do {
-            // Unit tests run inside the app: give them a throwaway store and leave real data alone.
-            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: AppEnvironment.usesThrowawayState)
-            container = try ModelContainer(for: schema, configurations: configuration)
+            container = try StatsStore.open(configuration)
         } catch {
-            fatalError("Could not create SwiftData container: \(error)")
+            // Never start an empty database over one that can't be read: say so, and leave the file alone.
+            problem = StoreProblem(url: configuration.url, message: error.localizedDescription)
+            do {
+                container = try StatsStore.open(StatsStore.configuration(inMemory: true))
+            } catch {
+                fatalError("Could not create SwiftData container: \(error)")
+            }
         }
+        storeProblem = problem
+        AppDelegate.hasStoreProblem = problem != nil
         let model = AppModel(context: container.mainContext)
         _model = State(initialValue: model)
         // Scheduled refreshes, account checks and clean-up run for the app's lifetime,
@@ -34,7 +43,7 @@ struct GitHubDownloadStatsApp: App {
             return
         }
         #endif
-        if !AppEnvironment.isRunningTests {
+        if !AppEnvironment.isRunningTests, problem == nil {
             let context = container.mainContext
             let hasData = ((try? context.fetchCount(FetchDescriptor<TrackedRepository>())) ?? 0) > 0
                 || ((try? context.fetchCount(FetchDescriptor<TrackedAccount>())) ?? 0) > 0
@@ -49,6 +58,8 @@ struct GitHubDownloadStatsApp: App {
         Window("ElBee Stats", id: "main") {
             if AppEnvironment.isRunningTests {
                 Text("Running tests…").frame(width: 300, height: 120)
+            } else if let storeProblem {
+                StoreRecoveryView(problem: storeProblem)
             } else {
                 ContentView()
                     .environment(model)
@@ -59,13 +70,17 @@ struct GitHubDownloadStatsApp: App {
         .commands { AppCommands(model: model, updater: updater) }
 
         Settings {
-            SettingsView()
-                .environment(model)
-                .environment(updater)
-                .modelContainer(container)
+            if storeProblem == nil {
+                SettingsView()
+                    .environment(model)
+                    .environment(updater)
+                    .modelContainer(container)
+            } else {
+                Text("Settings are available once your saved data can be opened.").padding(Space.xl)
+            }
         }
 
-        MenuBarExtra(isInserted: AppEnvironment.isRunningTests ? .constant(false) : AppEnvironment.isDemo ? .constant(true) : $showMenuBarExtra) {
+        MenuBarExtra(isInserted: AppEnvironment.isRunningTests || storeProblem != nil ? .constant(false) : AppEnvironment.isDemo ? .constant(true) : $showMenuBarExtra) {
             MenuBarView()
                 .environment(model)
                 .modelContainer(container)
@@ -110,6 +125,10 @@ struct AppCommands: Commands {
             Button("Add Repository or Account…") { model.isShowingAddSheet = true }
                 .keyboardShortcut("n", modifiers: .command)
         }
+        CommandGroup(after: .textEditing) {
+            Button("Filter Sidebar") { model.isFilteringSidebar = true }
+                .keyboardShortcut("f", modifiers: .command)
+        }
         CommandMenu("Repository") {
             Button("Refresh") { Task { await model.userRefreshSelected() } }
                 .keyboardShortcut("r", modifiers: .command)
@@ -121,8 +140,11 @@ struct AppCommands: Commands {
             Divider()
             Picker("View", selection: Binding(get: { model.detailTab }, set: { model.detailTab = $0 })) {
                 Text("Overview").tag(DetailTab.overview).keyboardShortcut("1", modifiers: .command)
-                Text("Assets").tag(DetailTab.assets).keyboardShortcut("2", modifiers: .command)
+                Text("Downloads").tag(DetailTab.downloads).keyboardShortcut("2", modifiers: .command)
+                Text("Releases").tag(DetailTab.releases).keyboardShortcut("3", modifiers: .command)
+                Text("Audience").tag(DetailTab.audience).keyboardShortcut("4", modifiers: .command)
             }
+            .disabled(model.selectedRepository == nil)
             Divider()
             Button("Export as CSV…") { export(.csv) }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
@@ -135,23 +157,26 @@ struct AppCommands: Commands {
 
     private func export(_ format: ExportFormat) {
         guard let repo = model.selectedRepository else { return }
-        do { try ExportService.export(repo, as: format) } catch { model.alertMessage = error.localizedDescription }
+        do { try ExportService.export(repo, as: format) } catch { model.alert = AppAlert(title: "Couldn’t export \(repo.name)", message: error.localizedDescription) }
     }
 }
 
 /// Keeps the app alive in the menu bar after the main window closes, so scheduled work continues.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The recovery window is showing, so it mustn't hide at login or leave the app running without a window.
+    static var hasStoreProblem = false
+
     /// Before launch finishes, so a hidden Dock icon doesn't appear first and then vanish.
     func applicationWillFinishLaunching(_ notification: Notification) {
-        DockIcon.apply()
+        DockIcon.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        LoginLaunch.hideMainWindowIfNeeded()
+        if !Self.hasStoreProblem { LoginLaunch.hideMainWindowIfNeeded() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !(UserDefaults.standard.object(forKey: SettingsKeys.showMenuBarExtra) as? Bool ?? true)
+        Self.hasStoreProblem || !(UserDefaults.standard.object(forKey: SettingsKeys.showMenuBarExtra) as? Bool ?? true)
     }
 }
 

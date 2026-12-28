@@ -7,23 +7,34 @@ struct LaunchComparisonCard: View {
 
     var body: some View {
         let curves = Self.curves(for: repository)
-        ChartCard(title: "Release Launches", subtitle: "Downloads in each release’s first 30 days, from the day it came out",
-                  systemImage: "chart.line.uptrend.xyaxis") {
+        ChartCard(title: "How each release started", systemImage: "flag", takeaway: Self.takeaway(curves),
+                  explanation: curves.count < 2 ? nil : "Downloads in each release’s first 30 days. The newest is the thickest line. Dashed lines start part-way, because the release was out before ElBee Stats was tracking it.",
+                  table: curves.count < 2 ? nil : { Self.table(curves) }) {
             if curves.count < 2 {
-                Text("Appears once two releases have come out while ElBee Stats was refreshing, so their first days can be compared.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                EmptySection("This appears once two releases have come out while ElBee Stats was refreshing, so their first days can be compared.")
             } else {
                 content(curves)
             }
         }
     }
 
+    /// The newest release against the one before it, at the newest one's age.
+    static func takeaway(_ curves: [LaunchCurve]) -> Takeaway? {
+        guard let newest = curves.last, let previous = curves.dropLast().last, let latest = newest.points.last, latest.day >= 1,
+              let before = previous.downloads(byDay: latest.day) else { return nil }
+        return .launch(newest: newest.tagName, downloads: latest.downloads, previous: previous.tagName, previousDownloads: before, days: latest.day)
+    }
+
+    private static func table(_ curves: [LaunchCurve]) -> ChartTable {
+        ChartTable(columns: ["Release", "After 1 day", "After 7 days", "After 30 days"], rows: curves.reversed().map { curve in
+            [curve.tagName] + [1.0, 7, 30].map { curve.downloads(byDay: $0)?.formatted() ?? "—" }
+        })
+    }
+
     @ViewBuilder
     private func content(_ curves: [LaunchCurve]) -> some View {
         let names = curves.map(\.tagName)
-        VStack(alignment: .leading, spacing: 12) {
+        Group {
             Chart(curves) { curve in
                 ForEach(curve.points) { p in
                     LineMark(x: .value("Days since release", p.day), y: .value("Downloads", p.downloads),
@@ -41,29 +52,7 @@ struct LaunchComparisonCard: View {
             } }
             .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(n.compactFormatted) } } } }
             .frame(height: 220)
-
-            Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 4) {
-                GridRow {
-                    Text("Release").gridColumnAlignment(.leading)
-                    Text("Day 1"); Text("Day 7"); Text("Day 30")
-                }
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(curves.reversed()) { curve in
-                    GridRow {
-                        Text(curve.tagName).gridColumnAlignment(.leading)
-                        cell(curve.downloads(byDay: 1)); cell(curve.downloads(byDay: 7)); cell(curve.downloads(byDay: 30))
-                    }
-                    .font(.callout.monospacedDigit())
-                }
-            }
-
-            Text("The newest release is drawn thickest. Dashed lines started part-way: tracking began after that release came out.")
-                .font(.caption).foregroundStyle(.secondary)
         }
-    }
-
-    private func cell(_ value: Int?) -> some View {
-        Text(value.map { $0.formatted() } ?? "—").foregroundStyle(value == nil ? .tertiary : .primary)
     }
 
     static func curves(for repository: TrackedRepository) -> [LaunchCurve] {

@@ -10,22 +10,15 @@ struct InstallSplitCard: View {
     private let updateColor = Color.brandAccent         // amber
 
     var body: some View {
-        ChartCard(title: "New Installs vs Updates", subtitle: "Installers against the files installed copies update from",
-                  systemImage: "arrow.down.app") {
+        ChartCard(title: "New installs and updates", systemImage: "arrow.down.app", takeaway: .installs(new: split.installs, updates: split.updates),
+                  explanation: "Installers, such as a .dmg, count as new installs. The files an installed copy fetches to update itself, such as the .zip beside it, count as updates. If a file is in the wrong group, change it in Releases › All Files.",
+                  table: { ChartTable(columns: ["Release", InstallRole.install.title, InstallRole.update.title], rows: split.releases.reversed().map {
+                      [$0.tagName, $0.installs.formatted(), $0.updates.formatted()]
+                  }) }) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 24) {
-                    figure("New installs", split.installs, recent: split.installs7d, swatch: installColor,
-                           help: "Downloads of installers (.dmg, .pkg, .exe, .msi, .AppImage…): people installing for the first time, or reinstalling.")
-                    figure("Updates", split.updates, recent: split.updates7d, swatch: updateColor,
-                           help: "Downloads of the archives an updater fetches, such as Sparkle’s .zip beside a .dmg, or .nupkg files: installed copies updating themselves.")
-                    if split.installs > 0 {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Updates per install").font(.caption).foregroundStyle(.secondary)
-                            Text((Double(split.updates) / Double(split.installs)).formatted(.number.precision(.fractionLength(1))))
-                                .font(.title3.weight(.semibold).monospacedDigit())
-                        }
-                        .help("How many updates each new install has led to so far. Higher means people keep the app and keep it current.")
-                    }
+                    figure("New installs", split.installs, recent: split.installs7d, swatch: installColor)
+                    figure("Updates", split.updates, recent: split.updates7d, swatch: updateColor)
                     Spacer()
                 }
 
@@ -64,29 +57,24 @@ struct InstallSplitCard: View {
 
                 if rows.count < split.releases.count {
                     Text("The newest \(rows.count) of the last \(split.releases.count) releases with updates. Make the window wider to see more.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-
-                Text("A release counts as having updates when it ships an archive next to an installer for the same platform (for example ElBee Stats’ .zip beside its .dmg). Change a file’s type in the Assets inspector if it’s been judged wrongly.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func figure(_ title: String, _ total: Int, recent: Int?, swatch: Color, help: String) -> some View {
+    private func figure(_ title: String, _ total: Int, recent: Int?, swatch: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 RoundedRectangle(cornerRadius: 2).fill(swatch).frame(width: 9, height: 9)
-                Text(title).font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.callout).foregroundStyle(.secondary)
             }
             Text(total.formatted()).font(.title3.weight(.semibold).monospacedDigit())
             if let recent {
-                Text("\(recent.signedFormatted) \(split.isPartial ? "since tracking began" : "in 7 days")")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("\(recent.signedFormatted) \(split.isPartial ? "since ElBee Stats started" : "in the last 7 days")")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
-        .help(help)
     }
 }

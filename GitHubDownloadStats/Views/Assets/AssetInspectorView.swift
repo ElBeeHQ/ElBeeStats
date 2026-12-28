@@ -32,27 +32,27 @@ struct AssetInspectorView: View {
                     Divider()
                     ForEach(AssetKind.allCases) { Label($0.title, systemImage: $0.systemImage).tag(AssetKind?.some($0)) }
                 }
-                LabeledContent("Platform") { Label(asset.platform.rawValue, systemImage: asset.platform.systemImage) }
-                LabeledContent("Architecture", value: asset.architecture.rawValue)
+                LabeledContent("System") { Label(asset.platform.rawValue, systemImage: asset.platform.systemImage) }
+                LabeledContent("Processor", value: asset.architecture.rawValue)
             } header: {
-                Text("Classification")
+                Text("What It Is")
             } footer: {
                 Text(asset.isCounted(includeAuxiliary: metrics.includeAuxiliary)
                      ? "Counted in download totals."
-                     : "Not counted in download totals. Update feeds and checksums are usually fetched by software, not people. You can change this in Settings.")
+                     : "Not counted in download totals. Update feeds and checksums are usually fetched by software, not people. You can change this here for one file, or in Settings › Tracking for all of them.")
                     .foregroundStyle(.secondary)
             }
 
-            Section("Statistics") {
-                LabeledContent("Downloads", value: asset.downloadCount.formatted())
+            Section("Downloads") {
+                LabeledContent("All Downloads", value: asset.downloadCount.formatted())
                 LabeledContent("Since Last Refresh") {
                     if let d = metrics.deltaSincePrevious(for: asset) { Text(d.signedFormatted) } else { Text("—") }
                 }
-                LabeledContent("Downloads / Day", value: asset.downloadsPerDay().perDayFormatted)
+                LabeledContent("A Day, on Average", value: asset.downloadsPerDay().perDayFormatted)
                 LabeledContent("File Size") {
                     Text("\(Int64(asset.size).byteFormatted) (\(asset.size.formatted()) bytes)")
                 }
-                LabeledContent("Bandwidth Served", value: asset.bandwidth.byteFormatted)
+                LabeledContent("Data Downloaded (Estimate)", value: asset.bandwidth.byteFormatted)
                 LabeledContent("Share of Release") {
                     HStack {
                         ProgressView(value: asset.shareOfRelease).tint(Color.brandAccentLine).frame(width: 70)
@@ -61,9 +61,9 @@ struct AssetInspectorView: View {
                 }
             }
 
-            Section("Metadata") {
-                LabeledContent("Asset ID") { Text(String(asset.assetID)).textSelection(.enabled) }
-                LabeledContent("Content Type") { Text(asset.contentType).textSelection(.enabled) }
+            Section("Technical Details") {
+                LabeledContent("File ID") { Text(String(asset.assetID)).textSelection(.enabled) }
+                LabeledContent("Type") { Text(asset.contentType).textSelection(.enabled) }
                 LabeledContent("State", value: asset.state)
                 LabeledContent("Extension", value: asset.fileExtension)
                 LabeledContent("Created", value: asset.createdAt.formatted(date: .abbreviated, time: .standard))
@@ -87,12 +87,12 @@ struct AssetInspectorView: View {
                 }
             }
 
-            Section("Integrity") {
+            Section("Checksum") {
                 CopyableValue(title: "SHA-256", value: asset.sha256, monospaced: true,
-                              placeholder: "GitHub did not report a digest for this asset.")
+                              placeholder: "GitHub has no checksum for this file.")
             }
 
-            Section("Download") {
+            Section("Link") {
                 CopyableValue(title: "URL", value: asset.browserDownloadURL, monospaced: false, placeholder: "")
                 if let url = asset.browserDownloadURL.asURL {
                     Button { openURL(url) } label: { Label("Download in Browser", systemImage: "arrow.down.circle") }
@@ -122,7 +122,7 @@ struct AssetInspectorView: View {
                         }
                         .help("\(reactions.totalCount) reactions on this release")
                     }
-                    LabeledContent("Release Bandwidth", value: release.totalBandwidth.byteFormatted)
+                    LabeledContent("Release Data (Estimate)", value: release.totalBandwidth.byteFormatted)
                     if let url = release.htmlURL.asURL {
                         Button { openURL(url) } label: { Label("View Release on GitHub", systemImage: "safari") }
                     }

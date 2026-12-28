@@ -29,9 +29,7 @@ struct ReleaseDownloadsChart: View {
         let selected = selectedX.map { Int($0.rounded(.down)) }.flatMap { tags.indices.contains($0) ? $0 : nil }
 
         if releases.isEmpty {
-            ContentUnavailableView("No Releases", systemImage: "tag.slash",
-                                   description: Text("This repository hasn’t published any releases."))
-                .frame(height: 200)
+            EmptySection("This repository hasn’t published any releases.")
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 if window.scrolls {
@@ -87,7 +85,8 @@ struct ReleaseDownloadsChart: View {
         // Labels stay level and whole: the chart shows only as many releases as their labels fit.
         .chartXAxis {
             // A mark at the start of each release's slot, its label centred in the slot under the bar.
-            AxisMarks(values: tags.indices.map(Double.init)) { v in
+            // One more at the end, or the newest release, which has no mark after it, gets no label.
+            AxisMarks(values: (0...tags.count).map(Double.init)) { v in
                 // When the chart scrolls, macOS draws its scroller just below the plot; the labels sit below it
                 // rather than under it.
                 AxisValueLabel(centered: true, verticalSpacing: window.scrolls ? Self.scrollerClearance : nil) {
@@ -279,59 +278,90 @@ private struct ScrollableReleaseAxis: ViewModifier {
     }
 }
 
-// MARK: - Snapshot history
+// MARK: - Download history
 
+/// Downloads over the chosen range: each day's, with the week's average as a line, or the running total.
 struct HistoryChart: View {
     enum Mode: String, CaseIterable, Identifiable {
-        case cumulative = "Cumulative"
-        case daily = "Daily Delta"
+        case daily = "Each Day"
+        case total = "Running Total"
         var id: String { rawValue }
     }
 
     let repository: TrackedRepository
-    @State private var mode: Mode = .cumulative
+    var range: StatsRange = .all
+    /// The Overview's chart is just the chart: the Downloads tab has the choices and notes.
+    var showsControls = true
+    @State private var mode: Mode = .daily
     @State private var selectedDate: Date?
 
     var body: some View {
+        let start = range.start(now: .now)
+        let series = mode == .daily ? Self.daily(repository, from: start) : RepositoryMetrics.clip(RepositoryMetrics.cumulativeSeries(repository), from: start)
+
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                BrandSegmentedPicker("Mode", selection: $mode, options: Mode.allCases) { Text($0.rawValue) }
-                    .frame(maxWidth: 260)
-                Spacer()
-                AddNoteButton(repository: repository)
-            }
-
-            let series = mode == .cumulative
-                ? RepositoryMetrics.cumulativeSeries(repository)
-                : RepositoryMetrics.dailyDeltaSeries(repository)
-
-            if series.count < (mode == .cumulative ? 2 : 1) {
-                ContentUnavailableView {
-                    Label("Not Enough History Yet", systemImage: "clock.arrow.circlepath")
-                } description: {
-                    Text(mode == .cumulative
-                         ? "A snapshot is recorded every refresh. Refresh again later (or enable auto-refresh in Settings) to see growth."
-                         : "Daily deltas need snapshots on at least two different days.")
+            if showsControls {
+                HStack {
+                    BrandSegmentedPicker("Show", selection: $mode, options: Mode.allCases) { Text($0.rawValue) }
+                        .frame(maxWidth: 260)
+                    Spacer()
+                    AddNoteButton(repository: repository)
                 }
-                .frame(height: 220)
-            } else {
-                chart(series)
-                    .frame(height: 240)
             }
-            NotesList(repository: repository)
+            if series.count < (mode == .daily ? 1 : 2) {
+                EmptySection(mode == .daily
+                             ? "This chart needs figures from two different days. ElBee Stats saves them every time it refreshes."
+                             : "This chart needs two refreshes. ElBee Stats refreshes by itself on the schedule in Settings › Tracking.")
+            } else {
+                // Room above for the release and note labels.
+                chart(series).frame(height: 240).padding(.top, Space.l)
+                if let caption = caption(series) {
+                    Text(caption).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if showsControls { NotesList(repository: repository) }
         }
     }
 
-    @ViewBuilder
+    static func daily(_ repository: TrackedRepository, from start: Date?) -> [RepositoryMetrics.HistoryPoint] {
+        let all = RepositoryMetrics.dailyDeltaSeries(repository)
+        guard let start = start.map({ Calendar.current.startOfDay(for: $0) }) else { return all }
+        return all.filter { $0.date >= start }
+    }
+
+    static func table(_ repository: TrackedRepository, range: StatsRange) -> ChartTable {
+        let totals = Dictionary(RepositoryMetrics.cumulativeSeries(repository).map { (Calendar.current.startOfDay(for: $0.date), $0.value) },
+                                uniquingKeysWith: { _, last in last })
+        return ChartTable(columns: ["Day", "Downloads", "Total by then"], rows: daily(repository, from: range.start(now: .now)).reversed().map { p in
+            [dayTitle(p), p.value.formatted(), totals[p.date]?.formatted() ?? "—"]
+        })
+    }
+
+    private static func dayTitle(_ p: RepositoryMetrics.HistoryPoint) -> String {
+        let day = p.date.formatted(date: .abbreviated, time: .omitted)
+        guard let since = p.since else { return day }
+        return "\(since.formatted(date: .abbreviated, time: .omitted)) – \(day)"
+    }
+
+    private func caption(_ series: [RepositoryMetrics.HistoryPoint]) -> String? {
+        guard mode == .daily else { return nil }
+        var parts: [String] = []
+        if series.count >= 7 { parts.append("The line is the average of the 7 days before.") }
+        if series.contains(where: { $0.since != nil }) {
+            parts.append("Paler bars cover several days, because ElBee Stats wasn’t refreshing in between.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
     private func chart(_ series: [RepositoryMetrics.HistoryPoint]) -> some View {
         let selected = selectedDate.flatMap { date in series.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
-        let range = ReleaseMarker.range(of: series.map(\.date))
-        let markers = range.map { ReleaseMarker.markers(for: repository, in: $0) } ?? []
-        let notes = NoteMarkerContent.notes(for: repository, in: range)
+        let shown = ReleaseMarker.range(of: series.map(\.date))
+        let markers = shown.map { ReleaseMarker.markers(for: repository, in: $0) } ?? []
+        let notes = NoteMarkerContent.notes(for: repository, in: shown)
 
-        Chart {
+        return Chart {
             switch mode {
-            case .cumulative:
+            case .total:
                 ForEach(series) { p in
                     AreaMark(x: .value("Time", p.date), y: .value("Downloads", p.value))
                         .foregroundStyle(.linearGradient(colors: [.accentColor.opacity(0.25), .accentColor.opacity(0.02)],
@@ -339,16 +369,19 @@ struct HistoryChart: View {
                     LineMark(x: .value("Time", p.date), y: .value("Downloads", p.value))
                         .foregroundStyle(Color.brandAccentLine)
                         .lineStyle(StrokeStyle(lineWidth: 2))
-                    if series.count <= 60 {
-                        PointMark(x: .value("Time", p.date), y: .value("Downloads", p.value))
-                            .foregroundStyle(Color.brandAccentLine)
-                            .symbolSize(18)
-                    }
                 }
             case .daily:
                 ForEach(series) { p in
                     BarMark(x: .value("Day", p.date, unit: .day), y: .value("Downloads", p.value))
-                        .foregroundStyle(p.value >= 0 ? Color.brandAccent : Color.red)
+                        .foregroundStyle((p.value >= 0 ? Color.brandAccent : Color.statusFailure).opacity(p.since == nil ? 1 : 0.4))
+                }
+                if series.count >= 7 {
+                    ForEach(TrendSummary.withAverage(series)) { p in
+                        LineMark(x: .value("Day", p.date, unit: .day), y: .value("Average of 7 days", p.movingAverage))
+                            .foregroundStyle(BrandPalette.series[1])
+                            .lineStyle(StrokeStyle(lineWidth: 2))
+                            .interpolationMethod(.monotone)
+                    }
                 }
             }
             ReleaseMarkerContent(markers: markers, unit: mode == .daily ? .day : nil)
@@ -359,77 +392,70 @@ struct HistoryChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         ChartTooltip(
-                            title: mode == .daily ? selected.date.formatted(date: .abbreviated, time: .omitted)
-                                                  : selected.date.formatted(date: .abbreviated, time: .shortened),
-                            lines: [mode == .daily ? "\(selected.value.signedFormatted) downloads" : "\(selected.value.formatted()) total"])
+                            title: mode == .daily ? Self.dayTitle(selected) : selected.date.formatted(date: .abbreviated, time: .shortened),
+                            lines: [mode == .daily ? Takeaway.count(selected.value, "download") : "\(selected.value.formatted()) downloads in all"])
                     }
             }
         }
         .chartXSelection(value: $selectedDate)
         .chartYScale(domain: .automatic(includesZero: mode == .daily))
+        .chartXAxis { DateAxis.marks(for: series.map(\.date), isDaily: mode == .daily) }
         .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(n.compactFormatted) } } } }
     }
 }
 
-// MARK: - Traffic
+// MARK: - Visitors
 
+/// People who looked at the repository or copied its code. GitHub shows this only to those who can change it, so for
+/// anyone else's repository this is one line saying so.
 struct TrafficSection: View {
     enum Kind: String, CaseIterable, Identifiable {
-        case clones = "Clones"
-        case views = "Views"
+        case views = "Visits"
+        case clones = "Copies of the Code"
         var id: String { rawValue }
     }
 
     let repository: TrackedRepository
-    @State private var kind: Kind = .clones
+    var range: StatsRange = .all
+    @State private var kind: Kind = .views
     @State private var selectedDate: Date?
 
     var body: some View {
-        ChartCard(title: "Traffic", subtitle: "Daily clones and page views (GitHub keeps 14 days; older days are retained locally)",
-                  systemImage: "person.2.wave.2") {
-            if repository.trafficStatus == .available, let series = kind == .clones ? repository.clones : repository.views {
+        if repository.trafficStatus == .available, let series = kind == .views ? repository.views : repository.clones {
+            let points = series.points.filter { p in range.start(now: .now).map { p.timestamp >= $0 } ?? true }
+            ChartCard(title: "Visitors", systemImage: "eye",
+                      takeaway: kind == .views ? .views(series.count, people: series.uniques) : .clones(series.count, sources: series.uniques),
+                      table: { ChartTable(columns: ["Day", kind.rawValue, differentLabel], rows: points.reversed().map {
+                          [$0.timestamp.formatted(date: .abbreviated, time: .omitted), $0.count.formatted(), $0.uniques.formatted()]
+                      }) }) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        BrandSegmentedPicker("Traffic", selection: $kind, options: Kind.allCases) { Text($0.rawValue) }
-                            .frame(maxWidth: 200)
-                        Spacer()
-                        summary(series)
+                    BrandSegmentedPicker("Show", selection: $kind, options: Kind.allCases) { Text($0.rawValue) }
+                        .frame(maxWidth: 300)
+                    if points.isEmpty {
+                        EmptySection("No days to show in this range.")
+                    } else {
+                        chart(points).frame(height: 220)
                     }
-                    chart(series).frame(height: 220)
                     TrafficSourcesView(referrers: repository.referrers, paths: repository.popularPaths)
                 }
-            } else {
-                unavailable
             }
+        } else {
+            unavailable
         }
     }
 
-    private var countLabel: String { kind == .clones ? "Clones" : "Views" }
-    private var uniqueLabel: String { kind == .clones ? "Unique Cloners" : "Unique Visitors" }
+    private var differentLabel: String { kind == .views ? "Different people" : "Different people or systems" }
 
-    private func summary(_ s: TrafficSeries) -> some View {
-        HStack(spacing: 18) {
-            VStack(alignment: .trailing) {
-                Text(s.count.formatted()).font(.title3.weight(.semibold).monospacedDigit())
-                Text("\(countLabel), 14 days").font(.caption).foregroundStyle(.secondary)
-            }
-            VStack(alignment: .trailing) {
-                Text(s.uniques.formatted()).font(.title3.weight(.semibold).monospacedDigit())
-                Text("\(uniqueLabel), 14 days").font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func chart(_ s: TrafficSeries) -> some View {
-        let selected = selectedDate.flatMap { d in s.points.min { abs($0.timestamp.timeIntervalSince(d)) < abs($1.timestamp.timeIntervalSince(d)) } }
+    private func chart(_ points: [TrafficPoint]) -> some View {
+        let selected = selectedDate.flatMap { d in points.min { abs($0.timestamp.timeIntervalSince(d)) < abs($1.timestamp.timeIntervalSince(d)) } }
         return Chart {
-            ForEach(s.points) { p in
+            ForEach(points) { p in
                 LineMark(x: .value("Day", p.timestamp, unit: .day), y: .value("Count", p.count))
-                    .foregroundStyle(by: .value("Series", countLabel))
-                    .symbol(by: .value("Series", countLabel))
+                    .foregroundStyle(by: .value("Series", kind.rawValue))
+                    .symbol(by: .value("Series", kind.rawValue))
                 LineMark(x: .value("Day", p.timestamp, unit: .day), y: .value("Count", p.uniques))
-                    .foregroundStyle(by: .value("Series", uniqueLabel))
-                    .symbol(by: .value("Series", uniqueLabel))
+                    .foregroundStyle(by: .value("Series", differentLabel))
+                    .symbol(by: .value("Series", differentLabel))
             }
             .interpolationMethod(.monotone)
             if let selected {
@@ -437,37 +463,31 @@ struct TrafficSection: View {
                     .foregroundStyle(.secondary.opacity(0.6))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         ChartTooltip(title: selected.timestamp.formatted(date: .abbreviated, time: .omitted),
-                                     lines: ["\(selected.count.formatted()) \(countLabel.lowercased())",
-                                             "\(selected.uniques.formatted()) unique"])
+                                     lines: ["\(kind.rawValue): \(selected.count.formatted())", "\(differentLabel): \(selected.uniques.formatted())"])
                     }
             }
         }
-        .chartForegroundStyleScale([countLabel: BrandPalette.series[0], uniqueLabel: BrandPalette.series[1]])
+        .chartXAxis { DateAxis.marks(for: points.map(\.timestamp), isDaily: true) }
+        .chartForegroundStyleScale([kind.rawValue: Color.brandAccentLine, differentLabel: BrandPalette.series[1]])
         .chartXSelection(value: $selectedDate)
         .chartLegend(position: .bottom, alignment: .leading)
     }
 
     private var unavailable: some View {
-        HStack(spacing: 12) {
-            Image(systemName: repository.trafficStatus == .unauthenticated ? "lock.fill" : "lock.trianglebadge.exclamationmark.fill")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(repository.trafficStatus == .unauthenticated ? "Traffic requires a Personal Access Token" : "Traffic data unavailable")
-                    .font(.headline)
-                Text(repository.trafficMessage ?? "Refresh to load traffic data.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            if repository.trafficStatus == .unauthenticated {
-                SettingsLink { Text("Open Settings…") }
-            }
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Image(systemName: "lock").foregroundStyle(.secondary)
+            Text(repository.trafficStatus == .unauthenticated
+                 ? "GitHub shows visitors only to people who can change a repository. If this one is yours, add a GitHub token to see them."
+                 : repository.trafficStatus == .error
+                 ? "Visitors couldn’t be loaded. \(repository.trafficMessage ?? "They’re asked for again at the next refresh.")"
+                 : "GitHub shows visitors only to people who can change a repository. Your token doesn’t have that access here.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if repository.trafficStatus == .unauthenticated { SettingsLink { Text("Open Settings…") } }
         }
-        .padding(.vertical, 8)
-        .opacity(0.85)
-        .help(repository.trafficMessage ?? "Traffic is only available to collaborators with push access.")
+        .font(.callout)
+        .padding(.top, Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 

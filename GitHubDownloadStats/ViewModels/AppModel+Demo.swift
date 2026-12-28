@@ -174,8 +174,8 @@ extension AppModel {
 
     /// Demo mode only: lets a screenshot script choose what's on screen without clicking, via
     /// `io.github.elbeehq.ElBeeStats.demo` distributed notifications whose object is the command:
-    /// `select:<repository name>`, `select:all`, `scroll:<points>`, `activate`, `settings`, `about`, `add-sheet` (the
-    /// Track Downloads sheet, to check its default button and checkbox) or
+    /// `select:<repository name>`, `select:all`, `tab:<overview, downloads, releases or audience>`, `scroll:<points>`, `activate`, `settings`, `about`, `add-sheet` (the
+    /// Add from GitHub sheet, to check its default button and checkbox) or
     /// `refresh-change` (the banner a manual Refresh All shows, from made-up figures) or `mirror-burst` (every file of
     /// the selected repository fetched 25 more times in a new snapshot, as a mirror would, for the automated estimate).
     private func listenForDemoCommands() {
@@ -201,6 +201,10 @@ extension AppModel {
             let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             NSApp.orderFrontStandardAboutPanel(options: [.credits: MadeByElBeeHQ.aboutCredits(dark: dark)])
             NSApp.activate()
+        case "tab:overview": detailTab = .overview
+        case "tab:downloads": detailTab = .downloads
+        case "tab:releases": detailTab = .releases
+        case "tab:audience": detailTab = .audience
         case "add-sheet":
             isShowingAddSheet = true
         case "mirror-burst":
